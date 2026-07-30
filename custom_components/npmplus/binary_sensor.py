@@ -1,39 +1,67 @@
-"""Binary sensor entities for NPMplus proxy hosts."""
+"""Binary sensor entities for NPMplus proxy, 404 and redirection hosts."""
 from __future__ import annotations
 
-from homeassistant.components.binary_sensor import BinarySensorEntity
+from typing import Any
+
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.util import slugify
 
-from .const import DOMAIN, PREFIX_PROXY
-from .coordinator import NPMplusDataUpdateCoordinator
-from .entity import NPMplusProxyHostEntity
+from .const import PREFIX_DEAD_HOST, PREFIX_PROXY, PREFIX_REDIRECTION_HOST
+from .coordinator import NPMplusConfigEntry, NPMplusDataUpdateCoordinator
+from .entity import (
+    NPMplusDeadHostEntity,
+    NPMplusProxyHostEntity,
+    NPMplusRedirectionHostEntity,
+    unique_domain_slug,
+)
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: NPMplusConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinator: NPMplusDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id][
-        "coordinator"
-    ]
+    coordinator: NPMplusDataUpdateCoordinator = entry.runtime_data
 
     known_host_ids: set[int] = set()
+    known_dead_host_ids: set[int] = set()
+    known_redirection_host_ids: set[int] = set()
 
     @callback
     def _add_new_entities() -> None:
-        new_host_ids = set(coordinator.data.proxy_hosts) - known_host_ids
-        if not new_host_ids:
-            return
-        known_host_ids.update(new_host_ids)
         entities: list[BinarySensorEntity] = []
-        for host_id in new_host_ids:
-            entities.append(ProxyHostSslEnabledSensor(coordinator, entry, host_id))
-            entities.append(ProxyHostForceHttpsSensor(coordinator, entry, host_id))
-        async_add_entities(entities)
+
+        new_host_ids = set(coordinator.data.proxy_hosts) - known_host_ids
+        if new_host_ids:
+            known_host_ids.update(new_host_ids)
+            for host_id in new_host_ids:
+                entities.append(ProxyHostSslEnabledSensor(coordinator, entry, host_id))
+                entities.append(ProxyHostForceHttpsSensor(coordinator, entry, host_id))
+                entities.append(ProxyHostNginxProblemSensor(coordinator, entry, host_id))
+
+        new_dead_host_ids = set(coordinator.data.dead_hosts) - known_dead_host_ids
+        if new_dead_host_ids:
+            known_dead_host_ids.update(new_dead_host_ids)
+            for host_id in new_dead_host_ids:
+                entities.append(DeadHostNginxProblemSensor(coordinator, entry, host_id))
+
+        new_redirection_host_ids = (
+            set(coordinator.data.redirection_hosts) - known_redirection_host_ids
+        )
+        if new_redirection_host_ids:
+            known_redirection_host_ids.update(new_redirection_host_ids)
+            for host_id in new_redirection_host_ids:
+                entities.append(
+                    RedirectionHostNginxProblemSensor(coordinator, entry, host_id)
+                )
+
+        if entities:
+            async_add_entities(entities)
 
     _add_new_entities()
     entry.async_on_unload(coordinator.async_add_listener(_add_new_entities))
@@ -41,14 +69,12 @@ async def async_setup_entry(
 
 class _ProxyHostBinarySensorBase(NPMplusProxyHostEntity, BinarySensorEntity):
     _suffix = "binary"
-    _attr_entity_category = None
 
     def __init__(
         self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
     ) -> None:
         super().__init__(coordinator, entry, host_id, self._suffix)
-        host = coordinator.data.proxy_hosts.get(host_id)
-        domain_slug = slugify(host.primary_domain) if host else f"host_{host_id}"
+        domain_slug = unique_domain_slug(coordinator.data.proxy_hosts, host_id)
         self.entity_id = f"binary_sensor.{PREFIX_PROXY}_{domain_slug}_{self._suffix}"
 
 
@@ -75,3 +101,100 @@ class ProxyHostForceHttpsSensor(_ProxyHostBinarySensorBase):
     def is_on(self) -> bool | None:
         host = self.proxy_host
         return host.ssl_forced if host else None
+
+
+class ProxyHostNginxProblemSensor(_ProxyHostBinarySensorBase):
+    """Whether nginx failed to load this proxy host's config.
+
+    NPMplus reports `nginx_online`/`nginx_err` per host (whether nginx
+    itself could load and apply the config for that host) independently of
+    the enabled/disabled switch state. This surfaces it as a proper
+    PROBLEM binary sensor (so it shows up in "Problem" areas/alerts and has
+    history) instead of only as a switch attribute.
+    """
+
+    _suffix = "nginx_problem"
+    _attr_translation_key = "proxy_nginx_problem"
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    @property
+    def is_on(self) -> bool | None:
+        host = self.proxy_host
+        if host is None or host.nginx_online is None:
+            return None
+        return not host.nginx_online
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        host = self.proxy_host
+        if not host:
+            return {}
+        return {"nginx_error": host.nginx_error}
+
+
+class _DeadHostBinarySensorBase(NPMplusDeadHostEntity, BinarySensorEntity):
+    _suffix = "binary"
+
+    def __init__(
+        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
+    ) -> None:
+        super().__init__(coordinator, entry, host_id, self._suffix)
+        domain_slug = unique_domain_slug(coordinator.data.dead_hosts, host_id)
+        self.entity_id = f"binary_sensor.{PREFIX_DEAD_HOST}_{domain_slug}_{self._suffix}"
+
+
+class DeadHostNginxProblemSensor(_DeadHostBinarySensorBase):
+    """Whether nginx failed to load this 404 host's config."""
+
+    _suffix = "nginx_problem"
+    _attr_translation_key = "dead_host_nginx_problem"
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    @property
+    def is_on(self) -> bool | None:
+        host = self.dead_host
+        if host is None or host.nginx_online is None:
+            return None
+        return not host.nginx_online
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        host = self.dead_host
+        if not host:
+            return {}
+        return {"nginx_error": host.nginx_error}
+
+
+class _RedirectionHostBinarySensorBase(NPMplusRedirectionHostEntity, BinarySensorEntity):
+    _suffix = "binary"
+
+    def __init__(
+        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
+    ) -> None:
+        super().__init__(coordinator, entry, host_id, self._suffix)
+        domain_slug = unique_domain_slug(coordinator.data.redirection_hosts, host_id)
+        self.entity_id = (
+            f"binary_sensor.{PREFIX_REDIRECTION_HOST}_{domain_slug}_{self._suffix}"
+        )
+
+
+class RedirectionHostNginxProblemSensor(_RedirectionHostBinarySensorBase):
+    """Whether nginx failed to load this redirection host's config."""
+
+    _suffix = "nginx_problem"
+    _attr_translation_key = "redirection_host_nginx_problem"
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    @property
+    def is_on(self) -> bool | None:
+        host = self.redirection_host
+        if host is None or host.nginx_online is None:
+            return None
+        return not host.nginx_online
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        host = self.redirection_host
+        if not host:
+            return {}
+        return {"nginx_error": host.nginx_error}

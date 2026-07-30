@@ -4,19 +4,18 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN
+from .coordinator import NPMplusConfigEntry
 
 TO_REDACT = {CONF_PASSWORD, CONF_USERNAME, "domain_names", "forward_host", "host"}
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: NPMplusConfigEntry
 ) -> dict[str, Any]:
-    coordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
+    coordinator = entry.runtime_data
     data = coordinator.data
 
     return {
@@ -24,12 +23,17 @@ async def async_get_config_entry_diagnostics(
             "data": async_redact_data(dict(entry.data), TO_REDACT),
             "options": dict(entry.options),
         },
+        "server_version": data.server_version,
         "summary": vars(data.summary),
+        "next_certificate_expiration": data.next_certificate_expiration,
         "proxy_hosts": [
             async_redact_data(vars(host), TO_REDACT)
             for host in data.proxy_hosts.values()
         ],
-        "streams": [vars(stream) for stream in data.streams.values()],
+        "streams": [
+            async_redact_data(vars(stream), TO_REDACT)
+            for stream in data.streams.values()
+        ],
         "dead_hosts": [
             async_redact_data(vars(host), TO_REDACT)
             for host in data.dead_hosts.values()
@@ -39,4 +43,5 @@ async def async_get_config_entry_diagnostics(
             for host in data.redirection_hosts.values()
         ],
         "certificates_count": len(data.certificates),
+        "access_lists_count": len(data.access_lists),
     }

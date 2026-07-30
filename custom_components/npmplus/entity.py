@@ -1,9 +1,12 @@
 """Base entity classes shared by all NPMplus platforms."""
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import slugify
 
 from .const import (
     DEVICE_DEAD_HOSTS,
@@ -69,6 +72,27 @@ def proxy_host_device_info(entry: ConfigEntry, host_id: int, domain: str) -> Dev
         via_device=(DOMAIN, f"{entry.entry_id}_{DEVICE_SERVER}"),
         model="NPMplus proxy host",
     )
+
+
+def unique_domain_slug(items: dict[int, Any], item_id: int) -> str:
+    """Slugify `items[item_id].primary_domain`, disambiguating collisions.
+
+    Two hosts with different domains can slugify to the same string (e.g.
+    "a.example.com" and "a_example.com" both become "a_example_com"). Since
+    entity_id is derived from this slug, a silent collision would mean the
+    second host's entity clobbers the first host's. This checks the *current*
+    full set of hosts of this type and appends the numeric host id whenever
+    another host shares the same base slug, so both stay unique and stable
+    regardless of load order.
+    """
+    target = items.get(item_id)
+    if target is None:
+        return f"host_{item_id}"
+    base = slugify(target.primary_domain)
+    for other_id, other in items.items():
+        if other_id != item_id and slugify(other.primary_domain) == base:
+            return f"{base}_{item_id}"
+    return base
 
 
 class NPMplusEntity(CoordinatorEntity[NPMplusDataUpdateCoordinator]):
@@ -160,6 +184,18 @@ class NPMplusDeadHostEntity(NPMplusEntity):
     def available(self) -> bool:
         return super().available and self.dead_host is not None
 
+    @property
+    def translation_placeholders(self) -> dict[str, str]:
+        """Fill in `{domain}` in translated entity names.
+
+        All 404 hosts share one device ("404 Hosts"), so the entity name is
+        the only thing that tells two hosts - or a host's switch vs. its
+        binary_sensor vs. its button - apart. This is read live from the
+        coordinator, so it follows a domain rename in NPMplus automatically.
+        """
+        host = self.dead_host
+        return {"domain": host.primary_domain if host else f"host {self.host_id}"}
+
 
 class NPMplusRedirectionHostEntity(NPMplusEntity):
     """Base for entities that belong to the shared Redirection Hosts device."""
@@ -183,6 +219,12 @@ class NPMplusRedirectionHostEntity(NPMplusEntity):
     @property
     def available(self) -> bool:
         return super().available and self.redirection_host is not None
+
+    @property
+    def translation_placeholders(self) -> dict[str, str]:
+        """Fill in `{domain}` in translated entity names (see NPMplusDeadHostEntity)."""
+        host = self.redirection_host
+        return {"domain": host.primary_domain if host else f"host {self.host_id}"}
 
 
 class NPMplusServerEntity(NPMplusEntity):

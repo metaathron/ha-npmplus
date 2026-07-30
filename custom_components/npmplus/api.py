@@ -21,6 +21,8 @@ _LOGGER = logging.getLogger(__name__)
 API_TIMEOUT = 20
 # Refresh the token a bit before it actually expires to avoid races.
 TOKEN_REFRESH_MARGIN = timedelta(minutes=5)
+# Keep error bodies out of logs/exceptions from growing unbounded.
+_MAX_ERROR_BODY_LENGTH = 500
 
 
 class NPMplusApiError(Exception):
@@ -61,6 +63,10 @@ class NPMplusClient:
     verify_ssl: bool
     session: aiohttp.ClientSession
     token: NPMplusToken = field(default_factory=NPMplusToken)
+    # Guards async_login()/async_ensure_token() so that a batch of concurrent
+    # requests (e.g. via asyncio.gather) issued right after the token expires
+    # triggers a single re-login instead of one login race per request.
+    _auth_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     @property
     def base_url(self) -> str:
@@ -80,26 +86,31 @@ class NPMplusClient:
         read it from the response and forward it manually as a `Cookie`
         header on subsequent requests - both auth styles are supported.
         """
-        url = f"{self.base_url}/tokens"
-        payload = {"identity": self.identity, "secret": self.secret}
-        data, cookie_header = await self._request_with_cookies(
-            "POST", url, json=payload, authenticated=False, is_login_request=True
-        )
-
-        token_value = data.get("token")
-        expires_raw = data.get("expires")
-
-        if not token_value and not cookie_header:
-            raise NPMplusAuthError(
-                "Login response did not contain a token or auth cookie"
+        async with self._auth_lock:
+            if self.token.is_valid:
+                # Another concurrent caller already refreshed it while we
+                # were waiting on the lock.
+                return
+            url = f"{self.base_url}/tokens"
+            payload = {"identity": self.identity, "secret": self.secret}
+            data, cookie_header = await self._request_with_cookies(
+                "POST", url, json=payload, authenticated=False, is_login_request=True
             )
 
-        expires_at = _parse_datetime(expires_raw) or (
-            datetime.now(timezone.utc) + timedelta(hours=1)
-        )
-        self.token = NPMplusToken(
-            value=token_value, cookie_header=cookie_header, expires_at=expires_at
-        )
+            token_value = data.get("token")
+            expires_raw = data.get("expires")
+
+            if not token_value and not cookie_header:
+                raise NPMplusAuthError(
+                    "Login response did not contain a token or auth cookie"
+                )
+
+            expires_at = _parse_datetime(expires_raw) or (
+                datetime.now(timezone.utc) + timedelta(hours=1)
+            )
+            self.token = NPMplusToken(
+                value=token_value, cookie_header=cookie_header, expires_at=expires_at
+            )
 
     async def async_ensure_token(self) -> None:
         if not self.token.is_valid:
@@ -126,6 +137,23 @@ class NPMplusClient:
 
     async def async_get_redirection_hosts(self) -> list[dict[str, Any]]:
         return await self._authenticated_get("/nginx/redirection-hosts")
+
+    async def async_get_access_lists(self) -> list[dict[str, Any]]:
+        return await self._authenticated_get("/nginx/access-lists")
+
+    async def async_get_status(self) -> dict[str, Any]:
+        """Best-effort call to the unauthenticated API root.
+
+        On upstream nginx-proxy-manager and NPMplus this returns something
+        like ``{"status": "OK", "version": {"major": 2, "minor": 11, ...}}``.
+        Used only for an optional "server version" sensor - callers should
+        treat failures here as non-fatal.
+        """
+        url = f"{self.base_url}/"
+        data, _cookie_header = await self._request_with_cookies(
+            "GET", url, authenticated=False
+        )
+        return data if isinstance(data, dict) else {}
 
     # ------------------------------------------------------------------
     # Write endpoints
@@ -236,7 +264,7 @@ class NPMplusClient:
                         message = await _safe_error_message(resp)
                         raise NPMplusAuthError(message or "Invalid email or password")
                     if resp.status >= 400:
-                        body = await resp.text()
+                        body = (await resp.text())[:_MAX_ERROR_BODY_LENGTH]
                         raise NPMplusApiError(
                             f"Request to {url} failed: {resp.status} {body}"
                         )
@@ -280,7 +308,7 @@ async def _safe_error_message(resp: aiohttp.ClientResponse) -> str | None:
         return None
 
 
-def _parse_datetime(value: Any) -> datetime | None:
+def parse_datetime(value: Any) -> datetime | None:
     """Parse a datetime coming from the API (ISO-8601 or epoch seconds)."""
     if value is None:
         return None
@@ -295,3 +323,8 @@ def _parse_datetime(value: Any) -> datetime | None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed
     return None
+
+
+# Backwards-compatible private alias (older versions of this integration
+# imported `_parse_datetime` from here).
+_parse_datetime = parse_datetime

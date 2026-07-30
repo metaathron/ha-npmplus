@@ -1,20 +1,20 @@
 """Constants for the NPMplus integration."""
 from __future__ import annotations
 
-from datetime import timedelta
-
 DOMAIN = "npmplus"
 
 CONF_VERIFY_SSL = "verify_ssl"
+CONF_SCAN_INTERVAL = "scan_interval"
 
 DEFAULT_PORT = 81
 DEFAULT_VERIFY_SSL = False
 DEFAULT_SCAN_INTERVAL = 60  # seconds
 MIN_SCAN_INTERVAL = 15
 
-UPDATE_INTERVAL = timedelta(seconds=DEFAULT_SCAN_INTERVAL)
-
-# Thresholds (days) for certificate expiration "soon" sensors on the server device
+# Thresholds (days) for certificate expiration "soon" counters on the server
+# device. These are cumulative: a certificate expiring in 3 days counts
+# towards both the 7-day and the 14-day bucket, matching what the sensor
+# names ("expiring within N days") actually imply.
 CERT_EXPIRY_WARNING_DAYS = 14
 CERT_EXPIRY_CRITICAL_DAYS = 7
 
@@ -34,3 +34,9 @@ PREFIX_DEAD_HOST = "error404"
 PREFIX_REDIRECTION_HOST = "redirect"
 
 ATTRIBUTION = "Data provided by NPMplus"
+
+# Services (see services.yaml)
+SERVICE_REFRESH = "refresh"
+SERVICE_RENEW_CERTIFICATE = "renew_certificate"
+ATTR_CONFIG_ENTRY_ID = "config_entry_id"
+ATTR_CERTIFICATE_ID = "certificate_id"

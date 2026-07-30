@@ -7,16 +7,18 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.util import slugify
 
-from .const import DOMAIN, PREFIX_DEAD_HOST, PREFIX_PROXY, PREFIX_REDIRECTION_HOST, PREFIX_STREAM
-from .coordinator import NPMplusDataUpdateCoordinator
+from .api import NPMplusApiError
+from .const import PREFIX_DEAD_HOST, PREFIX_PROXY, PREFIX_REDIRECTION_HOST, PREFIX_STREAM
+from .coordinator import NPMplusConfigEntry, NPMplusDataUpdateCoordinator
 from .entity import (
     NPMplusDeadHostEntity,
     NPMplusProxyHostEntity,
     NPMplusRedirectionHostEntity,
     NPMplusStreamEntity,
+    unique_domain_slug,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -24,12 +26,10 @@ _LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: NPMplusConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinator: NPMplusDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id][
-        "coordinator"
-    ]
+    coordinator: NPMplusDataUpdateCoordinator = entry.runtime_data
 
     known_host_ids: set[int] = set()
     known_stream_ids: set[int] = set()
@@ -91,8 +91,7 @@ class ProxyHostEnabledSwitch(NPMplusProxyHostEntity, SwitchEntity):
         self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
     ) -> None:
         super().__init__(coordinator, entry, host_id, "enabled")
-        host = coordinator.data.proxy_hosts.get(host_id)
-        domain_slug = slugify(host.primary_domain) if host else f"host_{host_id}"
+        domain_slug = unique_domain_slug(coordinator.data.proxy_hosts, host_id)
         self.entity_id = f"switch.{PREFIX_PROXY}_{domain_slug}_enabled"
 
     @property
@@ -117,23 +116,33 @@ class ProxyHostEnabledSwitch(NPMplusProxyHostEntity, SwitchEntity):
             "block_exploits": host.block_exploits,
             "caching_enabled": host.caching_enabled,
             "access_list_id": host.access_list_id,
+            "certificate_id": host.certificate_id,
             "nginx_online": host.nginx_online,
             "nginx_error": host.nginx_error,
         }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.client.async_set_proxy_host_enabled(self.host_id, True)
+        try:
+            await self.coordinator.client.async_set_proxy_host_enabled(
+                self.host_id, True
+            )
+        except NPMplusApiError as err:
+            raise HomeAssistantError(f"Could not enable proxy host: {err}") from err
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.client.async_set_proxy_host_enabled(self.host_id, False)
+        try:
+            await self.coordinator.client.async_set_proxy_host_enabled(
+                self.host_id, False
+            )
+        except NPMplusApiError as err:
+            raise HomeAssistantError(f"Could not disable proxy host: {err}") from err
         await self.coordinator.async_request_refresh()
 
 
 class StreamEnabledSwitch(NPMplusStreamEntity, SwitchEntity):
     """Enable/disable a stream."""
 
-    _attr_translation_key = "stream_enabled"
     _attr_icon = "mdi:swap-horizontal"
 
     def __init__(
@@ -153,7 +162,9 @@ class StreamEnabledSwitch(NPMplusStreamEntity, SwitchEntity):
 
         The entity_id itself stays keyed off the incoming port (see
         __init__), so renaming the description in NPMplus later only
-        changes the friendly name, not the entity_id.
+        changes the friendly name, not the entity_id. This is a plain
+        (untranslated) name because it's built from user data (the
+        description/port), not chrome text - there's nothing to translate.
         """
         stream = self.stream
         if not stream:
@@ -177,14 +188,25 @@ class StreamEnabledSwitch(NPMplusStreamEntity, SwitchEntity):
             "protocol": stream.protocol,
             "ssl": stream.ssl,
             "description": stream.description,
+            "certificate_id": stream.certificate_id,
         }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.client.async_set_stream_enabled(self.stream_id, True)
+        try:
+            await self.coordinator.client.async_set_stream_enabled(
+                self.stream_id, True
+            )
+        except NPMplusApiError as err:
+            raise HomeAssistantError(f"Could not enable stream: {err}") from err
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.client.async_set_stream_enabled(self.stream_id, False)
+        try:
+            await self.coordinator.client.async_set_stream_enabled(
+                self.stream_id, False
+            )
+        except NPMplusApiError as err:
+            raise HomeAssistantError(f"Could not disable stream: {err}") from err
         await self.coordinator.async_request_refresh()
 
 
@@ -198,14 +220,8 @@ class DeadHostEnabledSwitch(NPMplusDeadHostEntity, SwitchEntity):
         self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
     ) -> None:
         super().__init__(coordinator, entry, host_id, "enabled")
-        host = coordinator.data.dead_hosts.get(host_id)
-        domain_slug = slugify(host.primary_domain) if host else f"host_{host_id}"
+        domain_slug = unique_domain_slug(coordinator.data.dead_hosts, host_id)
         self.entity_id = f"switch.{PREFIX_DEAD_HOST}_{domain_slug}_enabled"
-
-    @property
-    def name(self) -> str:
-        host = self.dead_host
-        return host.primary_domain if host else f"404 host {self.host_id}"
 
     @property
     def is_on(self) -> bool | None:
@@ -224,16 +240,30 @@ class DeadHostEnabledSwitch(NPMplusDeadHostEntity, SwitchEntity):
             "hsts_subdomains": host.hsts_subdomains,
             "http2_support": host.http2_support,
             "http3_support": host.http3_support,
+            "certificate_id": host.certificate_id,
+            "certificate_domain_names": host.certificate_domain_names,
+            "certificate_provider": host.certificate_provider,
+            "certificate_renewable": host.certificate_renewable,
             "nginx_online": host.nginx_online,
             "nginx_error": host.nginx_error,
         }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.client.async_set_dead_host_enabled(self.host_id, True)
+        try:
+            await self.coordinator.client.async_set_dead_host_enabled(
+                self.host_id, True
+            )
+        except NPMplusApiError as err:
+            raise HomeAssistantError(f"Could not enable 404 host: {err}") from err
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.client.async_set_dead_host_enabled(self.host_id, False)
+        try:
+            await self.coordinator.client.async_set_dead_host_enabled(
+                self.host_id, False
+            )
+        except NPMplusApiError as err:
+            raise HomeAssistantError(f"Could not disable 404 host: {err}") from err
         await self.coordinator.async_request_refresh()
 
 
@@ -247,14 +277,8 @@ class RedirectionHostEnabledSwitch(NPMplusRedirectionHostEntity, SwitchEntity):
         self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
     ) -> None:
         super().__init__(coordinator, entry, host_id, "enabled")
-        host = coordinator.data.redirection_hosts.get(host_id)
-        domain_slug = slugify(host.primary_domain) if host else f"host_{host_id}"
+        domain_slug = unique_domain_slug(coordinator.data.redirection_hosts, host_id)
         self.entity_id = f"switch.{PREFIX_REDIRECTION_HOST}_{domain_slug}_enabled"
-
-    @property
-    def name(self) -> str:
-        host = self.redirection_host
-        return host.primary_domain if host else f"Redirection host {self.host_id}"
 
     @property
     def is_on(self) -> bool | None:
@@ -278,18 +302,32 @@ class RedirectionHostEnabledSwitch(NPMplusRedirectionHostEntity, SwitchEntity):
             "hsts_subdomains": host.hsts_subdomains,
             "http2_support": host.http2_support,
             "http3_support": host.http3_support,
+            "certificate_domain_names": host.certificate_domain_names,
+            "certificate_provider": host.certificate_provider,
+            "certificate_renewable": host.certificate_renewable,
+            "certificate_id": host.certificate_id,
             "nginx_online": host.nginx_online,
             "nginx_error": host.nginx_error,
         }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.client.async_set_redirection_host_enabled(
-            self.host_id, True
-        )
+        try:
+            await self.coordinator.client.async_set_redirection_host_enabled(
+                self.host_id, True
+            )
+        except NPMplusApiError as err:
+            raise HomeAssistantError(
+                f"Could not enable redirection host: {err}"
+            ) from err
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.client.async_set_redirection_host_enabled(
-            self.host_id, False
-        )
+        try:
+            await self.coordinator.client.async_set_redirection_host_enabled(
+                self.host_id, False
+            )
+        except NPMplusApiError as err:
+            raise HomeAssistantError(
+                f"Could not disable redirection host: {err}"
+            ) from err
         await self.coordinator.async_request_refresh()

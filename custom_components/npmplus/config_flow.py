@@ -14,9 +14,15 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 
 from .api import NPMplusAuthError, NPMplusClient, NPMplusConnectionError
 from .const import (
+    CONF_SCAN_INTERVAL,
     CONF_VERIFY_SSL,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
@@ -27,21 +33,29 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-CONF_SCAN_INTERVAL = "scan_interval"
-
 
 def _normalize_host(raw: str) -> str:
     """Strip scheme, path and an accidentally-included port from the host field.
 
     Accepts plain hosts/IPs as well as things users commonly paste in by
-    mistake, e.g. "https://example.com", "example.com/", "example.com:81".
+    mistake, e.g. "https://example.com", "example.com/", "example.com:81",
+    and bracketed IPv6 literals such as "[2001:db8::1]" or "[2001:db8::1]:81".
     """
     value = raw.strip()
     if "://" in value:
         value = value.split("://", 1)[1]
     value = value.split("/", 1)[0]
+    if value.startswith("["):
+        closing = value.find("]")
+        if closing != -1:
+            return value[: closing + 1]
+        return value
     value = value.split(":", 1)[0]
     return value
+
+
+def _password_selector() -> TextSelector:
+    return TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
 def _connection_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
@@ -55,7 +69,7 @@ def _connection_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
             vol.Required(
                 CONF_USERNAME, default=defaults.get(CONF_USERNAME, "")
             ): str,
-            vol.Required(CONF_PASSWORD, default=""): str,
+            vol.Required(CONF_PASSWORD, default=""): _password_selector(),
             vol.Required(
                 CONF_VERIFY_SSL,
                 default=defaults.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
@@ -125,7 +139,7 @@ class NPMplusConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_USERNAME, default=reauth_entry.data[CONF_USERNAME]): str,
-                    vol.Required(CONF_PASSWORD): str,
+                    vol.Required(CONF_PASSWORD): _password_selector(),
                 }
             ),
             errors=errors,
@@ -141,10 +155,16 @@ class NPMplusConfigFlow(ConfigFlow, domain=DOMAIN):
             user_input[CONF_HOST] = _normalize_host(user_input[CONF_HOST])
             errors = await self._async_try_connect(user_input)
             if not errors:
-                await self.async_set_unique_id(
-                    f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}"
-                )
-                self._abort_if_unique_id_mismatch()
+                # Intentionally not touching the config entry's unique_id
+                # here (no async_set_unique_id / uniqueness check). It's
+                # derived from host:port at initial setup only, so that
+                # changing the NPMplus host/IP later (e.g. after moving it
+                # to a new server) - which the integration explicitly
+                # supports via this Reconfigure flow - isn't blocked by
+                # HA's built-in "reconfigure must resolve to the same
+                # unique_id" guard. Entities are keyed off the config
+                # entry's internal entry_id, not this value, so this has
+                # no effect on entity identity/history.
                 return self.async_update_reload_and_abort(
                     reconfigure_entry, data=user_input
                 )

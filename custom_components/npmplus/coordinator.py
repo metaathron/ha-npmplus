@@ -1,6 +1,7 @@
 """DataUpdateCoordinator for the NPMplus integration."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -10,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import NPMplusApiError, NPMplusAuthError, NPMplusClient
-from .api import _parse_datetime as _parse_dt
+from .api import parse_datetime as _parse_dt
 from .const import CERT_EXPIRY_CRITICAL_DAYS, CERT_EXPIRY_WARNING_DAYS, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -34,6 +35,16 @@ class CertificateData:
         behind them, so the renew endpoint has nothing to renew.
         """
         return self.provider == "letsencrypt"
+
+
+@dataclass
+class AccessListData:
+    """A single NPMplus access list."""
+
+    id: int
+    name: str
+    satisfy_any: bool
+    items_count: int
 
 
 def _meta_fields(item: dict) -> tuple[bool | None, str | None]:
@@ -63,6 +74,8 @@ class ProxyHostData:
     access_list_id: int | None
     certificate_expires_on: datetime | None = None
     certificate_renewable: bool = False
+    certificate_domain_names: list[str] = field(default_factory=list)
+    certificate_provider: str | None = None
     nginx_online: bool | None = None
     nginx_error: str | None = None
 
@@ -137,6 +150,8 @@ class DeadHostData:
     nginx_error: str | None = None
     certificate_expires_on: datetime | None = None
     certificate_renewable: bool = False
+    certificate_domain_names: list[str] = field(default_factory=list)
+    certificate_provider: str | None = None
 
     @property
     def slug(self) -> str:
@@ -170,6 +185,8 @@ class RedirectionHostData:
     nginx_error: str | None = None
     certificate_expires_on: datetime | None = None
     certificate_renewable: bool = False
+    certificate_domain_names: list[str] = field(default_factory=list)
+    certificate_provider: str | None = None
 
     @property
     def slug(self) -> str:
@@ -200,9 +217,11 @@ class ServerSummary:
     redirection_hosts_total: int = 0
     redirection_hosts_enabled: int = 0
     redirection_hosts_disabled: int = 0
+    # Cumulative: a cert expiring in 3 days is counted in both buckets.
     certificates_expiring_14d: int = 0
     certificates_expiring_7d: int = 0
     certificates_expired: int = 0
+    access_lists_total: int = 0
 
 
 @dataclass
@@ -214,7 +233,14 @@ class NPMplusData:
     dead_hosts: dict[int, DeadHostData] = field(default_factory=dict)
     redirection_hosts: dict[int, RedirectionHostData] = field(default_factory=dict)
     certificates: dict[int, CertificateData] = field(default_factory=dict)
+    access_lists: dict[int, AccessListData] = field(default_factory=dict)
     summary: ServerSummary = field(default_factory=ServerSummary)
+    # Earliest upcoming certificate expiration across all certificates
+    # (already-expired certificates are excluded - see certificates_expired).
+    next_certificate_expiration: datetime | None = None
+    # Best-effort NPMplus server version (e.g. "2.11.4"), or None if the
+    # backend didn't report it / the request failed. Never blocks a refresh.
+    server_version: str | None = None
 
 
 class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
@@ -232,26 +258,39 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
             _LOGGER,
             name=DOMAIN,
             update_interval=update_interval,
-            # Always notify listeners after a refresh, even if the newly
-            # fetched data happens to compare equal to the previous data.
-            # Our own device/entity pruning logic (see __init__.py) relies
-            # on running after every refresh cycle, not just on changes.
-            always_update=True,
         )
         self.entry = entry
         self.client = client
 
     async def _async_update_data(self) -> NPMplusData:
         try:
-            raw_hosts = await self.client.async_get_proxy_hosts()
-            raw_streams = await self.client.async_get_streams()
-            raw_certs = await self.client.async_get_certificates()
-            raw_dead_hosts = await self.client.async_get_dead_hosts()
-            raw_redirection_hosts = await self.client.async_get_redirection_hosts()
+            (
+                raw_hosts,
+                raw_streams,
+                raw_certs,
+                raw_dead_hosts,
+                raw_redirection_hosts,
+                raw_access_lists,
+            ) = await asyncio.gather(
+                self.client.async_get_proxy_hosts(),
+                self.client.async_get_streams(),
+                self.client.async_get_certificates(),
+                self.client.async_get_dead_hosts(),
+                self.client.async_get_redirection_hosts(),
+                self.client.async_get_access_lists(),
+            )
         except NPMplusAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except NPMplusApiError as err:
             raise UpdateFailed(str(err)) from err
+
+        # The server version is purely informational (used by an optional
+        # sensor) - never let it fail the whole update.
+        try:
+            status = await self.client.async_get_status()
+        except NPMplusApiError:
+            status = {}
+        server_version = _extract_server_version(status)
 
         certificates = {
             cert["id"]: CertificateData(
@@ -293,6 +332,8 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
                 access_list_id=item.get("access_list_id") or None,
                 certificate_expires_on=cert.expires_on if cert else None,
                 certificate_renewable=cert.is_renewable if cert else False,
+                certificate_domain_names=cert.domain_names if cert else [],
+                certificate_provider=cert.provider if cert else None,
                 nginx_online=nginx_online,
                 nginx_error=nginx_error,
             )
@@ -334,6 +375,8 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
                 nginx_error=nginx_error,
                 certificate_expires_on=cert.expires_on if cert else None,
                 certificate_renewable=cert.is_renewable if cert else False,
+                certificate_domain_names=cert.domain_names if cert else [],
+                certificate_provider=cert.provider if cert else None,
             )
 
         redirection_hosts: dict[int, RedirectionHostData] = {}
@@ -362,9 +405,23 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
                 nginx_error=nginx_error,
                 certificate_expires_on=cert.expires_on if cert else None,
                 certificate_renewable=cert.is_renewable if cert else False,
+                certificate_domain_names=cert.domain_names if cert else [],
+                certificate_provider=cert.provider if cert else None,
             )
 
-        summary = _build_summary(proxy_hosts, streams, dead_hosts, redirection_hosts, certificates)
+        access_lists: dict[int, AccessListData] = {}
+        for item in raw_access_lists:
+            access_lists[item["id"]] = AccessListData(
+                id=item["id"],
+                name=item.get("name", ""),
+                satisfy_any=item.get("satisfy_any", False),
+                items_count=len(item.get("items") or []),
+            )
+
+        summary = _build_summary(
+            proxy_hosts, streams, dead_hosts, redirection_hosts, certificates, access_lists
+        )
+        next_expiration = _next_certificate_expiration(certificates)
 
         return NPMplusData(
             proxy_hosts=proxy_hosts,
@@ -372,7 +429,10 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
             dead_hosts=dead_hosts,
             redirection_hosts=redirection_hosts,
             certificates=certificates,
+            access_lists=access_lists,
             summary=summary,
+            next_certificate_expiration=next_expiration,
+            server_version=server_version,
         )
 
 
@@ -382,6 +442,7 @@ def _build_summary(
     dead_hosts: dict[int, DeadHostData],
     redirection_hosts: dict[int, RedirectionHostData],
     certificates: dict[int, CertificateData],
+    access_lists: dict[int, AccessListData],
 ) -> ServerSummary:
     summary = ServerSummary()
 
@@ -407,6 +468,8 @@ def _build_summary(
         summary.redirection_hosts_total - summary.redirection_hosts_enabled
     )
 
+    summary.access_lists_total = len(access_lists)
+
     now = datetime.now(timezone.utc)
     for cert in certificates.values():
         if not cert.expires_on:
@@ -414,9 +477,53 @@ def _build_summary(
         delta_days = (cert.expires_on - now).days
         if delta_days < 0:
             summary.certificates_expired += 1
-        elif delta_days <= CERT_EXPIRY_CRITICAL_DAYS:
-            summary.certificates_expiring_7d += 1
-        elif delta_days <= CERT_EXPIRY_WARNING_DAYS:
+            continue
+        # Cumulative buckets: something expiring in 5 days is "expiring
+        # within 7 days" *and* "expiring within 14 days".
+        if delta_days <= CERT_EXPIRY_WARNING_DAYS:
             summary.certificates_expiring_14d += 1
+        if delta_days <= CERT_EXPIRY_CRITICAL_DAYS:
+            summary.certificates_expiring_7d += 1
 
     return summary
+
+
+def _extract_server_version(status: dict) -> str | None:
+    """Pull a human-readable version string out of the API root response.
+
+    The shape isn't consistent across forks/versions:
+    - Upstream nginx-proxy-manager returns a nested object,
+      e.g. {"version": {"major": 2, "minor": 9, "revision": 9}}.
+    - NPMplus returns a single string,
+      e.g. {"version": "2026-07-24-r1-a30a954-2.15.1"}.
+    Both are handled; anything else (missing field, unexpected type,
+    request failure upstream) results in None, which the version sensor
+    just shows as "unknown".
+    """
+    if not isinstance(status, dict):
+        return None
+    version = status.get("version")
+    if isinstance(version, str) and version:
+        return version
+    if isinstance(version, dict):
+        parts = [version.get("major"), version.get("minor"), version.get("revision")]
+        if parts[0] is not None:
+            return ".".join(str(p) for p in parts if p is not None)
+    return None
+
+
+def _next_certificate_expiration(
+    certificates: dict[int, CertificateData],
+) -> datetime | None:
+    now = datetime.now(timezone.utc)
+    upcoming = [
+        cert.expires_on
+        for cert in certificates.values()
+        if cert.expires_on and cert.expires_on > now
+    ]
+    return min(upcoming) if upcoming else None
+
+
+# Type alias used to type-hint `entry.runtime_data` across the integration,
+# e.g. `async def async_setup_entry(hass, entry: NPMplusConfigEntry) -> bool`.
+NPMplusConfigEntry = ConfigEntry[NPMplusDataUpdateCoordinator]

@@ -1,25 +1,30 @@
 """Sensor entities for NPMplus: per-host sensors and server-wide summary."""
 from __future__ import annotations
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from datetime import datetime, timezone
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.util import slugify
 
-from .const import DOMAIN, PREFIX_PROXY
-from .coordinator import NPMplusDataUpdateCoordinator
-from .entity import NPMplusProxyHostEntity, NPMplusServerEntity
+from .const import PREFIX_PROXY
+from .coordinator import NPMplusConfigEntry, NPMplusDataUpdateCoordinator
+from .entity import NPMplusProxyHostEntity, NPMplusServerEntity, unique_domain_slug
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: NPMplusConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinator: NPMplusDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id][
-        "coordinator"
-    ]
+    coordinator: NPMplusDataUpdateCoordinator = entry.runtime_data
 
     known_host_ids: set[int] = set()
     server_entities_added = False
@@ -36,6 +41,9 @@ async def async_setup_entry(
                 entities.append(
                     ProxyHostCertificateExpirationSensor(coordinator, entry, host_id)
                 )
+                entities.append(
+                    ProxyHostCertificateDaysRemainingSensor(coordinator, entry, host_id)
+                )
                 entities.append(ProxyHostPublicUrlSensor(coordinator, entry, host_id))
                 entities.append(ProxyHostLocalUrlSensor(coordinator, entry, host_id))
 
@@ -50,108 +58,38 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(_add_new_entities))
 
 
+# (field_name, icon) pairs. The friendly name comes from
+# strings.json/translations via translation_key=field_name.
+_SUMMARY_SENSORS: list[tuple[str, str]] = [
+    ("proxy_hosts_total", "mdi:server"),
+    ("proxy_hosts_enabled", "mdi:server-network"),
+    ("proxy_hosts_disabled", "mdi:server-off"),
+    ("streams_total", "mdi:swap-horizontal"),
+    ("streams_enabled", "mdi:swap-horizontal-bold"),
+    ("streams_disabled", "mdi:swap-horizontal-circle-outline"),
+    ("dead_hosts_total", "mdi:server-remove"),
+    ("dead_hosts_enabled", "mdi:server-remove"),
+    ("dead_hosts_disabled", "mdi:server-off"),
+    ("redirection_hosts_total", "mdi:arrow-right-bold-box-outline"),
+    ("redirection_hosts_enabled", "mdi:arrow-right-bold-box-outline"),
+    ("redirection_hosts_disabled", "mdi:server-off"),
+    ("certificates_expiring_14d", "mdi:certificate-outline"),
+    ("certificates_expiring_7d", "mdi:alert-outline"),
+    ("certificates_expired", "mdi:alert-circle-outline"),
+    ("access_lists_total", "mdi:account-lock-outline"),
+]
+
+
 def _build_server_sensors(
     coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry
 ) -> list[SensorEntity]:
-    return [
-        ServerSummarySensor(
-            coordinator, entry, "proxy_hosts_total", "Proxy hosts total", "mdi:server"
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "proxy_hosts_enabled",
-            "Proxy hosts enabled",
-            "mdi:server-network",
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "proxy_hosts_disabled",
-            "Proxy hosts disabled",
-            "mdi:server-off",
-        ),
-        ServerSummarySensor(
-            coordinator, entry, "streams_total", "Streams total", "mdi:swap-horizontal"
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "streams_enabled",
-            "Streams enabled",
-            "mdi:swap-horizontal-bold",
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "streams_disabled",
-            "Streams disabled",
-            "mdi:swap-horizontal-circle-outline",
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "dead_hosts_total",
-            "404 hosts total",
-            "mdi:server-remove",
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "dead_hosts_enabled",
-            "404 hosts enabled",
-            "mdi:server-remove",
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "dead_hosts_disabled",
-            "404 hosts disabled",
-            "mdi:server-off",
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "redirection_hosts_total",
-            "Redirection hosts total",
-            "mdi:arrow-right-bold-box-outline",
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "redirection_hosts_enabled",
-            "Redirection hosts enabled",
-            "mdi:arrow-right-bold-box-outline",
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "redirection_hosts_disabled",
-            "Redirection hosts disabled",
-            "mdi:server-off",
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "certificates_expiring_14d",
-            "Certificates expiring within 14 days",
-            "mdi:certificate-outline",
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "certificates_expiring_7d",
-            "Certificates expiring within 7 days",
-            "mdi:alert-outline",
-        ),
-        ServerSummarySensor(
-            coordinator,
-            entry,
-            "certificates_expired",
-            "Certificates expired",
-            "mdi:alert-circle-outline",
-        ),
+    sensors: list[SensorEntity] = [
+        ServerSummarySensor(coordinator, entry, field_name, icon)
+        for field_name, icon in _SUMMARY_SENSORS
     ]
+    sensors.append(ServerNextCertificateExpirationSensor(coordinator, entry))
+    sensors.append(ServerVersionSensor(coordinator, entry))
+    return sensors
 
 
 class _ProxyHostSensorBase(NPMplusProxyHostEntity, SensorEntity):
@@ -161,8 +99,7 @@ class _ProxyHostSensorBase(NPMplusProxyHostEntity, SensorEntity):
         self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
     ) -> None:
         super().__init__(coordinator, entry, host_id, self._suffix)
-        host = coordinator.data.proxy_hosts.get(host_id)
-        domain_slug = slugify(host.primary_domain) if host else f"host_{host_id}"
+        domain_slug = unique_domain_slug(coordinator.data.proxy_hosts, host_id)
         self.entity_id = f"sensor.{PREFIX_PROXY}_{domain_slug}_{self._suffix}"
 
 
@@ -178,6 +115,42 @@ class ProxyHostCertificateExpirationSensor(_ProxyHostSensorBase):
     def native_value(self):
         host = self.proxy_host
         return host.certificate_expires_on if host else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        host = self.proxy_host
+        if not host:
+            return {}
+        return {
+            "certificate_id": host.certificate_id,
+            "certificate_domain_names": host.certificate_domain_names,
+            "certificate_provider": host.certificate_provider,
+            "certificate_renewable": host.certificate_renewable,
+        }
+
+
+class ProxyHostCertificateDaysRemainingSensor(_ProxyHostSensorBase):
+    """Days remaining until the certificate assigned to this host expires.
+
+    Negative values mean the certificate has already expired. This is often
+    more convenient for automations/thresholds than computing a delta from
+    the timestamp sensor.
+    """
+
+    _suffix = "certificate_days_remaining"
+    _attr_translation_key = "proxy_certificate_days_remaining"
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.DAYS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:certificate-outline"
+
+    @property
+    def native_value(self) -> int | None:
+        host = self.proxy_host
+        if not host or not host.certificate_expires_on:
+            return None
+        delta = host.certificate_expires_on - datetime.now(timezone.utc)
+        return delta.days
 
 
 class ProxyHostPublicUrlSensor(_ProxyHostSensorBase):
@@ -213,22 +186,66 @@ class ProxyHostLocalUrlSensor(_ProxyHostSensorBase):
 class ServerSummarySensor(NPMplusServerEntity, SensorEntity):
     """A single counter from the aggregated NPMplus summary."""
 
-    _attr_state_class = "measurement"
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(
         self,
         coordinator: NPMplusDataUpdateCoordinator,
         entry: ConfigEntry,
         field_name: str,
-        name: str,
         icon: str,
     ) -> None:
         super().__init__(coordinator, entry, field_name)
+        self._attr_translation_key = field_name
         self._field_name = field_name
-        self._attr_name = name
         self._attr_icon = icon
         self.entity_id = f"sensor.npmplus_{field_name}"
 
     @property
     def native_value(self) -> int:
         return getattr(self.coordinator.data.summary, self._field_name)
+
+
+class ServerNextCertificateExpirationSensor(NPMplusServerEntity, SensorEntity):
+    """Earliest upcoming certificate expiration across the whole server.
+
+    One entity instead of having to scan every proxy host's own certificate
+    expiration sensor to figure out what's next.
+    """
+
+    _attr_translation_key = "next_certificate_expiration"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_icon = "mdi:certificate-outline"
+
+    def __init__(
+        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry
+    ) -> None:
+        super().__init__(coordinator, entry, "next_certificate_expiration")
+        self.entity_id = "sensor.npmplus_next_certificate_expiration"
+
+    @property
+    def native_value(self):
+        return self.coordinator.data.next_certificate_expiration
+
+
+class ServerVersionSensor(NPMplusServerEntity, SensorEntity):
+    """Best-effort NPMplus server version, if the backend reports one.
+
+    Not all NPMplus/nginx-proxy-manager versions expose this the same way,
+    so the state may be `unknown` on some setups - that's expected, not a
+    bug.
+    """
+
+    _attr_translation_key = "server_version"
+    _attr_icon = "mdi:information-outline"
+    _attr_entity_registry_enabled_default = True
+
+    def __init__(
+        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry
+    ) -> None:
+        super().__init__(coordinator, entry, "version")
+        self.entity_id = "sensor.npmplus_server_version"
+
+    @property
+    def native_value(self) -> str | None:
+        return self.coordinator.data.server_version
