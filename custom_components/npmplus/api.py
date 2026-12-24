@@ -205,6 +205,7 @@ class NPMplusClient:
             return await self._request(method, url, authenticated=True, **kwargs)
         except NPMplusAuthError:
             # Token may have been revoked/expired server-side - retry once.
+            self.token = NPMplusToken()
             await self.async_login()
             return await self._request(method, url, authenticated=True, **kwargs)
 
