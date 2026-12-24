@@ -112,6 +112,8 @@ One "NPMplus" device with aggregated counters and server info:
 ## Notes
 
 - NPMplus does not track real upstream reachability for a proxy host, so this integration does not expose an online/offline sensor for hosts - the `enabled`/`disabled` switch state is the source of truth on the NPMplus side. The `nginx_online`/`nginx_error` fields NPMplus reports (whether nginx itself could load the host's config) are exposed both as switch attributes and as a dedicated `nginx_problem` problem-class binary sensor per host.
+- The "Renew certificate" button is intentionally unavailable for certificates with `certificate_provider: other` (custom/uploaded certificates), because NPMplus cannot renew them via ACME. Certificate metadata (provider, domain names, expiration) stays visible as attributes on the always-available certificate expiration sensor (proxy hosts) or the `enabled` switch (404 / redirection hosts).
+- The server counters and the version sensor are diagnostic entities (shown under "Diagnostic" on the device page).
 - Certificate "expiring soon" counters on the server device are cumulative by design: a certificate expiring in 5 days is counted in both the "within 7 days" and "within 14 days" sensors.
 
 ---

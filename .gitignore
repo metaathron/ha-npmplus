@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 .vscode/
+.venv/
 .idea/
 .DS_Store
 *.egg-info/

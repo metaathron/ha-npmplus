@@ -75,7 +75,7 @@ class NPMplusClient:
     # ------------------------------------------------------------------
     # Auth
     # ------------------------------------------------------------------
-    async def async_login(self) -> None:
+    async def async_login(self, rejected: NPMplusToken | None = None) -> None:
         """Authenticate and store the credential (bearer token or auth cookie).
 
         NPMplus historically returned the JWT in the response body
@@ -87,9 +87,14 @@ class NPMplusClient:
         header on subsequent requests - both auth styles are supported.
         """
         async with self._auth_lock:
-            if self.token.is_valid:
-                # Another concurrent caller already refreshed it while we
-                # were waiting on the lock.
+            if rejected is None:
+                if self.token.is_valid:
+                    # Another concurrent caller already refreshed it while we
+                    # were waiting on the lock.
+                    return
+            elif self.token is not rejected:
+                # The server rejected `rejected`, but another concurrent
+                # caller has already logged in again since then.
                 return
             url = f"{self.base_url}/tokens"
             payload = {"identity": self.identity, "secret": self.secret}
@@ -200,13 +205,16 @@ class NPMplusClient:
         self, method: str, path: str, **kwargs: Any
     ) -> Any:
         await self.async_ensure_token()
+        failed_token = self.token
         url = f"{self.base_url}{path}"
         try:
             return await self._request(method, url, authenticated=True, **kwargs)
         except NPMplusAuthError:
-            # Token may have been revoked/expired server-side - retry once.
-            self.token = NPMplusToken()
-            await self.async_login()
+            # The server rejected a token we still consider valid (revoked,
+            # NPMplus restarted with a new cookie secret, clock skew...).
+            # Force a fresh login - unless a concurrent request already
+            # replaced the rejected token, in which case just retry with it.
+            await self.async_login(rejected=failed_token)
             return await self._request(method, url, authenticated=True, **kwargs)
 
     async def _request(

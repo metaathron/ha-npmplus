@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.1
+
+### Fixed
+
+- Home Assistant no longer asks for re-authentication after NPMplus restarts (or a session is revoked on the NPMplus side) while the stored credentials are still valid. When the server rejects a token, a fresh login is now actually performed before the retry (concurrent requests share a single re-login). Thanks to @mathiaslehmann (#1).
+
+### Changed
+
+- The server counters and the version sensor are now diagnostic entities.
+- Added unit tests (`tests/`) for the API client and helper functions.
+- Brand images follow the Home Assistant specification: square `icon.png` (256×256) and `icon@2x.png` (512×512), `logo.png` and `logo@2x.png` with the shortest side of 256 and 512 px.
+- Releases now include an `npmplus.zip` asset, which HACS installs (`zip_release` in `hacs.json`).
+
 ## 1.0.0
 
 ### Fixed
@@ -39,7 +52,6 @@
 ### Not changed in this release (by design)
 
 - No test suite or CI linting yet.
-- `custom_components/npmplus/brand/` is unchanged; getting a logo into Home Assistant's UI still requires a separate PR to [home-assistant/brands](https://github.com/home-assistant/brands).
 - Entity `unique_id`s are still derived from the config entry's internal `entry_id`, not from a host-derived key. This is a common, valid pattern for `local_polling` integrations without a native stable "device" identifier, and changing it would not actually fix anything: Home Assistant deletes all entities/devices tied to a config entry when that entry is removed, regardless of what their `unique_id` contains, so it wouldn't survive a remove-and-re-add either way.
 
 ### Upgrade notes
