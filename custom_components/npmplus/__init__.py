@@ -27,6 +27,7 @@ from .const import (
     SERVICE_RENEW_CERTIFICATE,
 )
 from .coordinator import NPMplusConfigEntry, NPMplusDataUpdateCoordinator
+from .entity import server_device_fields
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -117,6 +118,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: NPMplusConfigEntry) -> b
     )
     await coordinator.async_config_entry_first_refresh()
 
+    # Registered up front, so that the other devices can be linked to it.
+    coordinator.server_device_id = (
+        dr.async_get(hass)
+        .async_get_or_create(
+            config_entry_id=entry.entry_id, **server_device_fields(entry)
+        )
+        .id
+    )
     entry.runtime_data = coordinator
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))

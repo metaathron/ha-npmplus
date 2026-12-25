@@ -2,7 +2,7 @@
   "name": "NPMplus",
   "filename": "npmplus.zip",
   "hide_default_branch": true,
-  "homeassistant": "2025.1.0",
+  "homeassistant": "2026.8.0",
   "render_readme": true,
   "zip_release": true
 }

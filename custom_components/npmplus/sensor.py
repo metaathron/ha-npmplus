@@ -59,7 +59,7 @@ async def async_setup_entry(
 
 
 # (field_name, icon) pairs. The friendly name comes from
-# strings.json/translations via translation_key=field_name.
+# translations/*.json via translation_key=field_name.
 _SUMMARY_SENSORS: list[tuple[str, str]] = [
     ("proxy_hosts_total", "mdi:server"),
     ("proxy_hosts_enabled", "mdi:server-network"),

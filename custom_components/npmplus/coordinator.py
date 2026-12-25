@@ -246,6 +246,9 @@ class NPMplusData:
 class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
     """Coordinator that polls the NPMplus API."""
 
+    # Registry ID of the server device, which the other devices are linked to.
+    server_device_id: str
+
     def __init__(
         self,
         hass: HomeAssistant,

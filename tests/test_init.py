@@ -1,0 +1,90 @@
+"""Tests for setting up an entry and for its devices."""
+
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, patch
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+import pytest
+from pytest_homeassistant.common import MockConfigEntry
+
+from custom_components.npmplus.api import NPMplusApiError, NPMplusClient
+from custom_components.npmplus.const import CONF_VERIFY_SSL, DOMAIN
+
+
+@pytest.fixture
+def entry(hass: HomeAssistant) -> MockConfigEntry:
+    """A configured entry."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_HOST: "npm.local",
+            CONF_PORT: 81,
+            CONF_USERNAME: "me@example.com",
+            CONF_PASSWORD: "secret",
+            CONF_VERIFY_SSL: False,
+        },
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+@pytest.fixture
+def client() -> AsyncMock:
+    """An NPMplus with one host of every kind."""
+    mock = AsyncMock(spec=NPMplusClient)
+    host = {"id": 1, "enabled": 1, "domain_names": ["www.example.com"], "meta": {}}
+    mock.async_get_proxy_hosts.return_value = [
+        {**host, "forward_scheme": "http", "forward_host": "web", "forward_port": 80}
+    ]
+    mock.async_get_dead_hosts.return_value = [host]
+    mock.async_get_redirection_hosts.return_value = [host]
+    mock.async_get_streams.return_value = [
+        {
+            "id": 1,
+            "enabled": 1,
+            "incoming_port": 22,
+            "forwarding_host": "web",
+            "forwarding_port": 22,
+        }
+    ]
+    mock.async_get_certificates.return_value = []
+    mock.async_get_access_lists.return_value = []
+    mock.async_get_status.return_value = {}
+    with patch("custom_components.npmplus.NPMplusClient", return_value=mock):
+        yield mock
+
+
+async def test_devices_are_linked_to_the_server(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """Every device is connected through the NPMplus server."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    by_name = {device.name: device for device in devices}
+    server = by_name.pop("NPMplus")
+    assert by_name.keys() == {
+        "404 Hosts",
+        "Redirection Hosts",
+        "Streams",
+        "www.example.com",
+    }
+    assert {device.via_device_id for device in by_name.values()} == {server.id}
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_unreachable_at_startup_retries_setup(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """Setup is retried when NPMplus does not answer."""
+    client.async_get_proxy_hosts.side_effect = NPMplusApiError("down")
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY

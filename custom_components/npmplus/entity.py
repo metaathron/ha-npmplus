@@ -19,15 +19,20 @@ from .const import (
 from .coordinator import NPMplusDataUpdateCoordinator
 
 
+def server_device_fields(entry: ConfigEntry) -> dict[str, Any]:
+    """Describe the device representing the NPMplus server itself."""
+    return {
+        "identifiers": {(DOMAIN, f"{entry.entry_id}_{DEVICE_SERVER}")},
+        "name": "NPMplus",
+        "manufacturer": MANUFACTURER,
+        "configuration_url": f"https://{entry.data['host']}:{entry.data['port']}",
+        "model": "NPMplus server",
+    }
+
+
 def server_device_info(entry: ConfigEntry) -> DeviceInfo:
     """Device representing the NPMplus server itself."""
-    return DeviceInfo(
-        identifiers={(DOMAIN, f"{entry.entry_id}_{DEVICE_SERVER}")},
-        name="NPMplus",
-        manufacturer=MANUFACTURER,
-        configuration_url=f"https://{entry.data['host']}:{entry.data['port']}",
-        model="NPMplus server",
-    )
+    return DeviceInfo(**server_device_fields(entry))
 
 
 def streams_device_info(entry: ConfigEntry) -> DeviceInfo:
@@ -36,7 +41,7 @@ def streams_device_info(entry: ConfigEntry) -> DeviceInfo:
         identifiers={(DOMAIN, f"{entry.entry_id}_{DEVICE_STREAMS}")},
         name="Streams",
         manufacturer=MANUFACTURER,
-        via_device=(DOMAIN, f"{entry.entry_id}_{DEVICE_SERVER}"),
+        via_device_id=entry.runtime_data.server_device_id,
         model="NPMplus streams",
     )
 
@@ -47,7 +52,7 @@ def dead_hosts_device_info(entry: ConfigEntry) -> DeviceInfo:
         identifiers={(DOMAIN, f"{entry.entry_id}_{DEVICE_DEAD_HOSTS}")},
         name="404 Hosts",
         manufacturer=MANUFACTURER,
-        via_device=(DOMAIN, f"{entry.entry_id}_{DEVICE_SERVER}"),
+        via_device_id=entry.runtime_data.server_device_id,
         model="NPMplus 404 hosts",
     )
 
@@ -58,7 +63,7 @@ def redirection_hosts_device_info(entry: ConfigEntry) -> DeviceInfo:
         identifiers={(DOMAIN, f"{entry.entry_id}_{DEVICE_REDIRECTION_HOSTS}")},
         name="Redirection Hosts",
         manufacturer=MANUFACTURER,
-        via_device=(DOMAIN, f"{entry.entry_id}_{DEVICE_SERVER}"),
+        via_device_id=entry.runtime_data.server_device_id,
         model="NPMplus redirection hosts",
     )
 
@@ -69,7 +74,7 @@ def proxy_host_device_info(entry: ConfigEntry, host_id: int, domain: str) -> Dev
         identifiers={(DOMAIN, f"{entry.entry_id}_proxy_{host_id}")},
         name=domain,
         manufacturer=MANUFACTURER,
-        via_device=(DOMAIN, f"{entry.entry_id}_{DEVICE_SERVER}"),
+        via_device_id=entry.runtime_data.server_device_id,
         model="NPMplus proxy host",
     )
 
