@@ -1,10 +1,12 @@
 """Tests for the NPMplus API client (login, cookies, re-login on 401)."""
+
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from http.cookies import SimpleCookie
-from typing import Any, Callable
+from typing import Any
 
 import pytest
 
@@ -17,7 +19,7 @@ from custom_components.npmplus.api import (
 
 
 def _future() -> str:
-    return (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    return (datetime.now(UTC) + timedelta(hours=1)).isoformat()
 
 
 class FakeResponse:
@@ -206,9 +208,9 @@ async def test_concurrent_first_requests_cause_a_single_login() -> None:
         (None, None),
         ("not a date", None),
         ({}, None),
-        ("2030-01-02T03:04:05Z", datetime(2030, 1, 2, 3, 4, 5, tzinfo=timezone.utc)),
-        ("2030-01-02 03:04:05", datetime(2030, 1, 2, 3, 4, 5, tzinfo=timezone.utc)),
-        (0, datetime(1970, 1, 1, tzinfo=timezone.utc)),
+        ("2030-01-02T03:04:05Z", datetime(2030, 1, 2, 3, 4, 5, tzinfo=UTC)),
+        ("2030-01-02 03:04:05", datetime(2030, 1, 2, 3, 4, 5, tzinfo=UTC)),
+        (0, datetime(1970, 1, 1, tzinfo=UTC)),
     ],
 )
 def test_parse_datetime(value: Any, expected: datetime | None) -> None:

@@ -1,4 +1,5 @@
 """Base entity classes shared by all NPMplus platforms."""
+
 from __future__ import annotations
 
 from typing import Any

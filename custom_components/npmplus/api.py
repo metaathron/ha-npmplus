@@ -6,12 +6,13 @@ drop-in compatible fork of). If a future NPMplus release renames a field,
 only this file needs to be touched - all parsing happens here and the rest
 of the integration works with the plain dictionaries returned below.
 """
+
 from __future__ import annotations
 
 import asyncio
-import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+import logging
 from typing import Any
 
 import aiohttp
@@ -49,7 +50,7 @@ class NPMplusToken:
     def is_valid(self) -> bool:
         if not (self.value or self.cookie_header) or not self.expires_at:
             return False
-        return datetime.now(timezone.utc) < (self.expires_at - TOKEN_REFRESH_MARGIN)
+        return datetime.now(UTC) < (self.expires_at - TOKEN_REFRESH_MARGIN)
 
 
 @dataclass
@@ -111,7 +112,7 @@ class NPMplusClient:
                 )
 
             expires_at = _parse_datetime(expires_raw) or (
-                datetime.now(timezone.utc) + timedelta(hours=1)
+                datetime.now(UTC) + timedelta(hours=1)
             )
             self.token = NPMplusToken(
                 value=token_value, cookie_header=cookie_header, expires_at=expires_at
@@ -263,9 +264,7 @@ class NPMplusClient:
                     ssl=self.verify_ssl,
                 ) as resp:
                     if resp.status in (401, 403):
-                        raise NPMplusAuthError(
-                            f"Authentication failed ({resp.status})"
-                        )
+                        raise NPMplusAuthError(f"Authentication failed ({resp.status})")
                     # NPM/NPMplus replies to a failed POST /api/tokens with
                     # HTTP 400 (not 401/403), e.g.:
                     # {"error": {"code": 400, "message": "Invalid email or password", ...}}
@@ -322,14 +321,14 @@ def parse_datetime(value: Any) -> datetime | None:
     if value is None:
         return None
     if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value, tz=timezone.utc)
+        return datetime.fromtimestamp(value, tz=UTC)
     if isinstance(value, str):
         try:
             parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
         except ValueError:
             return None
         if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
+            parsed = parsed.replace(tzinfo=UTC)
         return parsed
     return None
 

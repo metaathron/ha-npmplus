@@ -1,10 +1,11 @@
 """DataUpdateCoordinator for the NPMplus integration."""
+
 from __future__ import annotations
 
 import asyncio
-import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+import logging
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryAuthFailed
 from homeassistant.core import HomeAssistant
@@ -347,9 +348,7 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
                 id=item["id"],
                 incoming_port=item.get("incoming_port", 0),
                 forward_host=item.get("forwarding_host", item.get("forward_host", "")),
-                forward_port=item.get(
-                    "forwarding_port", item.get("forward_port", 0)
-                ),
+                forward_port=item.get("forwarding_port", item.get("forward_port", 0)),
                 tcp_forwarding=bool(item.get("tcp_forwarding", True)),
                 udp_forwarding=bool(item.get("udp_forwarding", False)),
                 enabled=bool(item.get("enabled", True)),
@@ -422,7 +421,12 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
             )
 
         summary = _build_summary(
-            proxy_hosts, streams, dead_hosts, redirection_hosts, certificates, access_lists
+            proxy_hosts,
+            streams,
+            dead_hosts,
+            redirection_hosts,
+            certificates,
+            access_lists,
         )
         next_expiration = _next_certificate_expiration(certificates)
 
@@ -473,7 +477,7 @@ def _build_summary(
 
     summary.access_lists_total = len(access_lists)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for cert in certificates.values():
         if not cert.expires_on:
             continue
@@ -518,7 +522,7 @@ def _extract_server_version(status: dict) -> str | None:
 def _next_certificate_expiration(
     certificates: dict[int, CertificateData],
 ) -> datetime | None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     upcoming = [
         cert.expires_on
         for cert in certificates.values()

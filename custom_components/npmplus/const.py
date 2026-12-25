@@ -1,4 +1,5 @@
 """Constants for the NPMplus integration."""
+
 from __future__ import annotations
 
 DOMAIN = "npmplus"

@@ -1,7 +1,8 @@
 """Sensor entities for NPMplus: per-host sensors and server-wide summary."""
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -96,7 +97,10 @@ class _ProxyHostSensorBase(NPMplusProxyHostEntity, SensorEntity):
     _suffix = "sensor"
 
     def __init__(
-        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
+        self,
+        coordinator: NPMplusDataUpdateCoordinator,
+        entry: ConfigEntry,
+        host_id: int,
     ) -> None:
         super().__init__(coordinator, entry, host_id, self._suffix)
         domain_slug = unique_domain_slug(coordinator.data.proxy_hosts, host_id)
@@ -149,7 +153,7 @@ class ProxyHostCertificateDaysRemainingSensor(_ProxyHostSensorBase):
         host = self.proxy_host
         if not host or not host.certificate_expires_on:
             return None
-        delta = host.certificate_expires_on - datetime.now(timezone.utc)
+        delta = host.certificate_expires_on - datetime.now(UTC)
         return delta.days
 
 

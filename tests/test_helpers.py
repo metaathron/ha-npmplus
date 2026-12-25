@@ -1,7 +1,8 @@
 """Tests for pure helper functions (no Home Assistant instance needed)."""
+
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -53,9 +54,7 @@ def test_extract_server_version(status, expected) -> None:
 
 
 def _cert(cert_id: int, days: float | None, provider: str = "letsencrypt"):
-    expires = (
-        None if days is None else datetime.now(timezone.utc) + timedelta(days=days)
-    )
+    expires = None if days is None else datetime.now(UTC) + timedelta(days=days)
     return CertificateData(
         id=cert_id,
         nice_name=f"cert{cert_id}",

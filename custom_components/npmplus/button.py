@@ -1,4 +1,5 @@
 """Button entities for NPMplus proxy, 404 and redirection hosts."""
+
 from __future__ import annotations
 
 import logging
@@ -86,7 +87,10 @@ class ProxyHostRenewCertificateButton(NPMplusProxyHostEntity, ButtonEntity):
     _attr_icon = "mdi:certificate-outline"
 
     def __init__(
-        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
+        self,
+        coordinator: NPMplusDataUpdateCoordinator,
+        entry: ConfigEntry,
+        host_id: int,
     ) -> None:
         super().__init__(coordinator, entry, host_id, "renew_certificate")
         domain_slug = unique_domain_slug(coordinator.data.proxy_hosts, host_id)
@@ -127,7 +131,10 @@ class DeadHostRenewCertificateButton(NPMplusDeadHostEntity, ButtonEntity):
     _attr_icon = "mdi:certificate-outline"
 
     def __init__(
-        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
+        self,
+        coordinator: NPMplusDataUpdateCoordinator,
+        entry: ConfigEntry,
+        host_id: int,
     ) -> None:
         super().__init__(coordinator, entry, host_id, "renew_certificate")
         domain_slug = unique_domain_slug(coordinator.data.dead_hosts, host_id)
@@ -168,7 +175,10 @@ class RedirectionHostRenewCertificateButton(NPMplusRedirectionHostEntity, Button
     _attr_icon = "mdi:certificate-outline"
 
     def __init__(
-        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
+        self,
+        coordinator: NPMplusDataUpdateCoordinator,
+        entry: ConfigEntry,
+        host_id: int,
     ) -> None:
         super().__init__(coordinator, entry, host_id, "renew_certificate")
         domain_slug = unique_domain_slug(coordinator.data.redirection_hosts, host_id)

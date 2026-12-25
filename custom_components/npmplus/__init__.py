@@ -1,12 +1,18 @@
 """The NPMplus integration."""
+
 from __future__ import annotations
 
-import logging
 from datetime import timedelta
+import logging
 
-import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME, Platform
+from homeassistant.const import (
+    CONF_HOST,
+    CONF_PASSWORD,
+    CONF_PORT,
+    CONF_USERNAME,
+    Platform,
+)
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
@@ -14,6 +20,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
+import voluptuous as vol
 
 from .api import NPMplusApiError, NPMplusClient
 from .const import (
@@ -170,7 +177,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: NPMplusConfigEntry) -> 
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
-async def _async_update_listener(hass: HomeAssistant, entry: NPMplusConfigEntry) -> None:
+async def _async_update_listener(
+    hass: HomeAssistant, entry: NPMplusConfigEntry
+) -> None:
     """Reload the entry when options (e.g. scan interval) change."""
     await hass.config_entries.async_reload(entry.entry_id)
 
@@ -189,15 +198,21 @@ def _async_sync_proxy_device_names(
     try:
         device_registry = dr.async_get(hass)
         proxy_prefix = f"{entry.entry_id}_proxy_"
-        for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id):
+        for device in dr.async_entries_for_config_entry(
+            device_registry, entry.entry_id
+        ):
             for device_domain, identifier in device.identifiers:
                 if device_domain != DOMAIN or not identifier.startswith(proxy_prefix):
                     continue
-                host_id_str = identifier[len(proxy_prefix):]
+                host_id_str = identifier[len(proxy_prefix) :]
                 if not host_id_str.isdigit():
                     continue
                 host = coordinator.data.proxy_hosts.get(int(host_id_str))
-                if host and device.name_by_user is None and device.name != host.primary_domain:
+                if (
+                    host
+                    and device.name_by_user is None
+                    and device.name != host.primary_domain
+                ):
                     device_registry.async_update_device(
                         device.id, name=host.primary_domain
                     )
@@ -206,7 +221,9 @@ def _async_sync_proxy_device_names(
 
 
 def _async_prune_stale(
-    hass: HomeAssistant, entry: NPMplusConfigEntry, coordinator: NPMplusDataUpdateCoordinator
+    hass: HomeAssistant,
+    entry: NPMplusConfigEntry,
+    coordinator: NPMplusDataUpdateCoordinator,
 ) -> None:
     """Remove devices/entities that no longer exist in NPMplus.
 

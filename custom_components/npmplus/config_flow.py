@@ -1,10 +1,10 @@
 """Config flow for the NPMplus integration."""
+
 from __future__ import annotations
 
 import logging
 from typing import Any
 
-import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -19,6 +19,7 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+import voluptuous as vol
 
 from .api import NPMplusAuthError, NPMplusClient, NPMplusConnectionError
 from .const import (
@@ -63,12 +64,8 @@ def _connection_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
     return vol.Schema(
         {
             vol.Required(CONF_HOST, default=defaults.get(CONF_HOST, "")): str,
-            vol.Required(
-                CONF_PORT, default=defaults.get(CONF_PORT, DEFAULT_PORT)
-            ): int,
-            vol.Required(
-                CONF_USERNAME, default=defaults.get(CONF_USERNAME, "")
-            ): str,
+            vol.Required(CONF_PORT, default=defaults.get(CONF_PORT, DEFAULT_PORT)): int,
+            vol.Required(CONF_USERNAME, default=defaults.get(CONF_USERNAME, "")): str,
             vol.Required(CONF_PASSWORD, default=""): _password_selector(),
             vol.Required(
                 CONF_VERIFY_SSL,
@@ -117,9 +114,7 @@ class NPMplusConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user", data_schema=_connection_schema(), errors=errors
         )
 
-    async def async_step_reauth(
-        self, entry_data: dict[str, Any]
-    ) -> ConfigFlowResult:
+    async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
@@ -138,7 +133,9 @@ class NPMplusConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reauth_confirm",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_USERNAME, default=reauth_entry.data[CONF_USERNAME]): str,
+                    vol.Required(
+                        CONF_USERNAME, default=reauth_entry.data[CONF_USERNAME]
+                    ): str,
                     vol.Required(CONF_PASSWORD): _password_selector(),
                 }
             ),

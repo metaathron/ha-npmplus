@@ -1,4 +1,5 @@
 """Binary sensor entities for NPMplus proxy, 404 and redirection hosts."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -42,7 +43,9 @@ async def async_setup_entry(
             for host_id in new_host_ids:
                 entities.append(ProxyHostSslEnabledSensor(coordinator, entry, host_id))
                 entities.append(ProxyHostForceHttpsSensor(coordinator, entry, host_id))
-                entities.append(ProxyHostNginxProblemSensor(coordinator, entry, host_id))
+                entities.append(
+                    ProxyHostNginxProblemSensor(coordinator, entry, host_id)
+                )
 
         new_dead_host_ids = set(coordinator.data.dead_hosts) - known_dead_host_ids
         if new_dead_host_ids:
@@ -71,7 +74,10 @@ class _ProxyHostBinarySensorBase(NPMplusProxyHostEntity, BinarySensorEntity):
     _suffix = "binary"
 
     def __init__(
-        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
+        self,
+        coordinator: NPMplusDataUpdateCoordinator,
+        entry: ConfigEntry,
+        host_id: int,
     ) -> None:
         super().__init__(coordinator, entry, host_id, self._suffix)
         domain_slug = unique_domain_slug(coordinator.data.proxy_hosts, host_id)
@@ -136,11 +142,16 @@ class _DeadHostBinarySensorBase(NPMplusDeadHostEntity, BinarySensorEntity):
     _suffix = "binary"
 
     def __init__(
-        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
+        self,
+        coordinator: NPMplusDataUpdateCoordinator,
+        entry: ConfigEntry,
+        host_id: int,
     ) -> None:
         super().__init__(coordinator, entry, host_id, self._suffix)
         domain_slug = unique_domain_slug(coordinator.data.dead_hosts, host_id)
-        self.entity_id = f"binary_sensor.{PREFIX_DEAD_HOST}_{domain_slug}_{self._suffix}"
+        self.entity_id = (
+            f"binary_sensor.{PREFIX_DEAD_HOST}_{domain_slug}_{self._suffix}"
+        )
 
 
 class DeadHostNginxProblemSensor(_DeadHostBinarySensorBase):
@@ -165,11 +176,16 @@ class DeadHostNginxProblemSensor(_DeadHostBinarySensorBase):
         return {"nginx_error": host.nginx_error}
 
 
-class _RedirectionHostBinarySensorBase(NPMplusRedirectionHostEntity, BinarySensorEntity):
+class _RedirectionHostBinarySensorBase(
+    NPMplusRedirectionHostEntity, BinarySensorEntity
+):
     _suffix = "binary"
 
     def __init__(
-        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
+        self,
+        coordinator: NPMplusDataUpdateCoordinator,
+        entry: ConfigEntry,
+        host_id: int,
     ) -> None:
         super().__init__(coordinator, entry, host_id, self._suffix)
         domain_slug = unique_domain_slug(coordinator.data.redirection_hosts, host_id)

@@ -1,4 +1,5 @@
 """Switch entities for NPMplus proxy hosts, streams, 404 hosts and redirection hosts."""
+
 from __future__ import annotations
 
 import logging
@@ -11,7 +12,12 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import NPMplusApiError
-from .const import PREFIX_DEAD_HOST, PREFIX_PROXY, PREFIX_REDIRECTION_HOST, PREFIX_STREAM
+from .const import (
+    PREFIX_DEAD_HOST,
+    PREFIX_PROXY,
+    PREFIX_REDIRECTION_HOST,
+    PREFIX_STREAM,
+)
 from .coordinator import NPMplusConfigEntry, NPMplusDataUpdateCoordinator
 from .entity import (
     NPMplusDeadHostEntity,
@@ -88,7 +94,10 @@ class ProxyHostEnabledSwitch(NPMplusProxyHostEntity, SwitchEntity):
     _attr_icon = "mdi:server-network"
 
     def __init__(
-        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
+        self,
+        coordinator: NPMplusDataUpdateCoordinator,
+        entry: ConfigEntry,
+        host_id: int,
     ) -> None:
         super().__init__(coordinator, entry, host_id, "enabled")
         domain_slug = unique_domain_slug(coordinator.data.proxy_hosts, host_id)
@@ -193,9 +202,7 @@ class StreamEnabledSwitch(NPMplusStreamEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         try:
-            await self.coordinator.client.async_set_stream_enabled(
-                self.stream_id, True
-            )
+            await self.coordinator.client.async_set_stream_enabled(self.stream_id, True)
         except NPMplusApiError as err:
             raise HomeAssistantError(f"Could not enable stream: {err}") from err
         await self.coordinator.async_request_refresh()
@@ -217,7 +224,10 @@ class DeadHostEnabledSwitch(NPMplusDeadHostEntity, SwitchEntity):
     _attr_icon = "mdi:server-remove"
 
     def __init__(
-        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
+        self,
+        coordinator: NPMplusDataUpdateCoordinator,
+        entry: ConfigEntry,
+        host_id: int,
     ) -> None:
         super().__init__(coordinator, entry, host_id, "enabled")
         domain_slug = unique_domain_slug(coordinator.data.dead_hosts, host_id)
@@ -274,7 +284,10 @@ class RedirectionHostEnabledSwitch(NPMplusRedirectionHostEntity, SwitchEntity):
     _attr_icon = "mdi:arrow-right-bold-box-outline"
 
     def __init__(
-        self, coordinator: NPMplusDataUpdateCoordinator, entry: ConfigEntry, host_id: int
+        self,
+        coordinator: NPMplusDataUpdateCoordinator,
+        entry: ConfigEntry,
+        host_id: int,
     ) -> None:
         super().__init__(coordinator, entry, host_id, "enabled")
         domain_slug = unique_domain_slug(coordinator.data.redirection_hosts, host_id)
