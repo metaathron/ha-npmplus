@@ -1,1 +1,8 @@
-pytest-homeassistant-custom-component
+# pytest-homeassistant has the same version number as Home Assistant and pins
+# that exact release. Dependabot keeps it current.
+#
+# The "bluetooth" extra is required even though this integration does not use
+# Bluetooth: pytest-homeassistant's autouse fixtures patch habluetooth, and the
+# extra pins the exact habluetooth version they were written for (without it,
+# any other habluetooth makes every test fail at setup).
+pytest-homeassistant[bluetooth]==2026.12.3

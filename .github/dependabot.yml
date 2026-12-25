@@ -1,6 +1,20 @@
 version: 2
 updates:
-  - package-ecosystem: "github-actions"
-    directory: "/"
+  - package-ecosystem: github-actions
+    directory: /
     schedule:
-      interval: "monthly"
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    # Only the Home Assistant test package may be updated automatically. It
+    # brings the matching versions of everything it needs (habluetooth, ...).
+    # Runtime requirements have deliberately low minimums, so Dependabot must
+    # not touch them.
+    allow:
+      - dependency-name: "pytest-homeassistant"
