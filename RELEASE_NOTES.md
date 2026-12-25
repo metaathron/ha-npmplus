@@ -50,7 +50,8 @@
 - Reconfigure no longer blocks changing your NPMplus host/IP or port.
 - IPv6 hosts, diagnostics redaction, cumulative certificate-expiry
   counters, device name sync, masked passwords, and a few other
-  correctness fixes — see CHANGELOG.md for the full list.
+  correctness fixes — see the
+  [changelog](https://github.com/metaathron/ha-npmplus/blob/v1.0.0/CHANGELOG.md) for the full list.
 
 ### Performance
 
