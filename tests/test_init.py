@@ -13,6 +13,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.npmplus.api import NPMplusApiError, NPMplusClient
 from custom_components.npmplus.const import CONF_VERIFY_SSL, DOMAIN
+from custom_components.npmplus.diagnostics import async_get_config_entry_diagnostics
 
 
 @pytest.fixture
@@ -88,3 +89,48 @@ async def test_unreachable_at_startup_retries_setup(
     client.async_get_proxy_hosts.side_effect = NPMplusApiError("down")
     assert not await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_diagnostics_hide_domains(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """People attach diagnostics to public issues, so no domain may leak."""
+    host = {
+        "id": 1,
+        "enabled": 1,
+        "domain_names": ["www.private.test"],
+        "certificate_id": 1,
+        "forward_host": "app.private.test",
+        "forward_domain_name": "new.private.test",
+        "meta": {"nginx_online": False, "nginx_err": "www.private.test failed"},
+    }
+    client.async_get_proxy_hosts.return_value = [host]
+    client.async_get_dead_hosts.return_value = [host]
+    client.async_get_redirection_hosts.return_value = [host]
+    client.async_get_streams.return_value = [
+        {
+            "id": 1,
+            "enabled": 1,
+            "incoming_port": 22,
+            "forwarding_host": "ssh.private.test",
+            "forwarding_port": 22,
+            "meta": {"npmplus_description": "ssh.private.test"},
+            "npmplus_description": "ssh.private.test",
+        }
+    ]
+    client.async_get_certificates.return_value = [
+        {
+            "id": 1,
+            "nice_name": "private.test",
+            "domain_names": ["*.private.test"],
+            "provider": "letsencrypt",
+        }
+    ]
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert len(diagnostics["proxy_hosts"]) == 1
+    text = repr(diagnostics)
+    for private in ("private.test", "npm.local", "me@example.com", "secret"):
+        assert private not in text

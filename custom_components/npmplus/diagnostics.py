@@ -10,7 +10,18 @@ from homeassistant.core import HomeAssistant
 
 from .coordinator import NPMplusConfigEntry
 
-TO_REDACT = {CONF_PASSWORD, CONF_USERNAME, "domain_names", "forward_host", "host"}
+TO_REDACT = {
+    CONF_PASSWORD,
+    CONF_USERNAME,
+    "certificate_domain_names",
+    "description",
+    "domain_names",
+    "forward_domain_name",
+    "forward_host",
+    "host",
+    "nginx_error",
+    "primary_domain",
+}
 
 
 async def async_get_config_entry_diagnostics(
