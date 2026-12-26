@@ -8,30 +8,29 @@ Custom integration for Home Assistant that connects to [NPMplus](https://github.
 
 ---
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 Requires Home Assistant 2026.8 or newer.
 
-### Installation via HACS
+### Installation via the Home Assistant Marketplace / HACS
 
-1. Add this repository as a custom repository to HACS:
+1. Open this repository in your Home Assistant. It is added as a custom repository if it is not in the catalog yet:
 
-[![Add Repository](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=metaathron&repository=ha-npmplus&category=Integration)
+[![Open this repository in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=metaathron&repository=ha-npmplus&category=integration)
 
-2. Use HACS to install the integration.
-3. Restart Home Assistant.
-4. Set up the integration using the UI:
+2. Install the integration and restart Home Assistant.
+3. Set up the integration using the UI:
 
 [![Add Integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=npmplus)
 
 ### Manual Installation
 
-1. Download the integration files from the GitHub repository.
-2. Place the `custom_components/npmplus` folder in the `custom_components` directory of Home Assistant.
+1. Download `npmplus.zip` from the [latest release](https://github.com/metaathron/ha-npmplus/releases/latest).
+2. Extract it to `custom_components/npmplus` in the configuration directory of Home Assistant.
 3. Restart Home Assistant.
-4. Set up the integration using the UI:
-
-[![Add Integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=npmplus)
+4. Set up the integration using the button above.
+<!-- ha-marketplace:exclude-end -->
 
 ## Setup
 

@@ -11,6 +11,7 @@
 
 ### Development
 
+- The installation steps in the README are hidden in the Home Assistant Marketplace.
 - Tightened the permissions of the GitHub workflows, pinned the actions they use and added a security policy.
 - Added tests of the setup, linting, and unified the test environment with the other integrations.
 
