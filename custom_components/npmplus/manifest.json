@@ -1,8 +1,10 @@
 {
   "domain": "npmplus",
   "name": "NPMplus",
+  "categories": ["computers_network.routers_network"],
   "codeowners": ["@metaathron"],
   "config_flow": true,
+  "connectivity": ["network"],
   "documentation": "https://github.com/metaathron/ha-npmplus",
   "integration_type": "hub",
   "iot_class": "local_polling",

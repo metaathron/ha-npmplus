@@ -2,6 +2,7 @@
 
 ### Changed
 
+- Added the category shown in the Home Assistant Marketplace.
 - **Requires Home Assistant 2026.8 or newer.** Devices are now linked to the NPMplus server in the way Home Assistant requires from 2027.8 on.
 
 ### Development
