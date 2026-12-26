@@ -1,5 +1,9 @@
 ## v1.1.0
 
+### Fixed
+
+- Diagnostics no longer contain domain names, stream descriptions and nginx errors. If you attached diagnostics to a public issue, check them.
+
 ### Changed
 
 - Added the category shown in the Home Assistant Marketplace.
@@ -7,6 +11,7 @@
 
 ### Development
 
+- Tightened the permissions of the GitHub workflows, pinned the actions they use and added a security policy.
 - Added tests of the setup, linting, and unified the test environment with the other integrations.
 
 ## v1.0.1
