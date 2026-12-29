@@ -1,3 +1,9 @@
+## v1.2.0
+
+### Fixed
+
+- Prepared for the next version of NPMplus, which changes its API. The **nginx problem** sensors would stop working and streams would lose their names. Settings that NPMplus no longer has are left out of the attributes.
+
 ## v1.1.1
 
 ### Fixed

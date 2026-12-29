@@ -134,3 +134,33 @@ async def test_diagnostics_hide_domains(
     text = repr(diagnostics)
     for private in ("private.test", "npm.local", "me@example.com", "secret"):
         assert private not in text
+
+
+@pytest.mark.parametrize("current", [True, False])
+async def test_both_forms_of_the_api(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock, current: bool
+) -> None:
+    """NPMplus renames the state of nginx and drops some settings."""
+    host = {"id": 1, "enabled": True, "domain_names": ["www.example.com"]}
+    if current:
+        host["meta"] = {"nginx_online": False, "nginx_err": "broken"}
+        host |= {"http2_support": True, "block_exploits": False, "access_list_id": 3}
+    else:
+        host |= {"npmplus_nginx_online": False, "npmplus_nginx_err": "broken"}
+    client.async_get_proxy_hosts.return_value = [host]
+    client.async_get_dead_hosts.return_value = [host]
+    client.async_get_redirection_hosts.return_value = [host]
+    stream = client.async_get_streams.return_value[0]
+    stream["npmplus_description" if current else "npmplus_name"] = "MariaDB"
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    for kind in ("proxy", "error404", "redirect"):
+        problem = hass.states.get(f"binary_sensor.{kind}_www_example_com_nginx_problem")
+        assert problem.state == "on"
+        assert problem.attributes["nginx_error"] == "broken"
+    attributes = hass.states.get("switch.proxy_www_example_com_enabled").attributes
+    assert attributes.get("http2_support") is (True if current else None)
+    assert ("block_exploits" in attributes) is current
+    assert attributes.get("access_list_id") == (3 if current else None)
+    assert any("MariaDB" in state.name for state in hass.states.async_all("switch"))

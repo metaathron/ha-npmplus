@@ -83,6 +83,25 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(_add_new_entities))
 
 
+# The next NPMplus does not have these settings any more.
+_REMOVED_SETTINGS = {
+    "access_list_id",
+    "allow_websocket_upgrade",
+    "block_exploits",
+    "caching_enabled",
+    "http2_support",
+}
+
+
+def _without_removed(attributes: dict[str, Any]) -> dict[str, Any]:
+    """Leave out settings that this version of NPMplus does not have."""
+    return {
+        key: value
+        for key, value in attributes.items()
+        if value is not None or key not in _REMOVED_SETTINGS
+    }
+
+
 class ProxyHostEnabledSwitch(NPMplusProxyHostEntity, SwitchEntity):
     """Enable/disable a proxy host."""
 
@@ -109,22 +128,24 @@ class ProxyHostEnabledSwitch(NPMplusProxyHostEntity, SwitchEntity):
         host = self.proxy_host
         if not host:
             return {}
-        return {
-            "domain_names": host.domain_names,
-            "forward_scheme": host.forward_scheme,
-            "forward_host": host.forward_host,
-            "forward_port": host.forward_port,
-            "ssl_forced": host.ssl_forced,
-            "hsts_enabled": host.hsts_enabled,
-            "allow_websocket_upgrade": host.allow_websocket_upgrade,
-            "http2_support": host.http2_support,
-            "block_exploits": host.block_exploits,
-            "caching_enabled": host.caching_enabled,
-            "access_list_id": host.access_list_id,
-            "certificate_id": host.certificate_id,
-            "nginx_online": host.nginx_online,
-            "nginx_error": host.nginx_error,
-        }
+        return _without_removed(
+            {
+                "domain_names": host.domain_names,
+                "forward_scheme": host.forward_scheme,
+                "forward_host": host.forward_host,
+                "forward_port": host.forward_port,
+                "ssl_forced": host.ssl_forced,
+                "hsts_enabled": host.hsts_enabled,
+                "allow_websocket_upgrade": host.allow_websocket_upgrade,
+                "http2_support": host.http2_support,
+                "block_exploits": host.block_exploits,
+                "caching_enabled": host.caching_enabled,
+                "access_list_id": host.access_list_id,
+                "certificate_id": host.certificate_id,
+                "nginx_online": host.nginx_online,
+                "nginx_error": host.nginx_error,
+            }
+        )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         try:
@@ -239,20 +260,22 @@ class DeadHostEnabledSwitch(NPMplusDeadHostEntity, SwitchEntity):
         host = self.dead_host
         if not host:
             return {}
-        return {
-            "domain_names": host.domain_names,
-            "ssl_forced": host.ssl_forced,
-            "hsts_enabled": host.hsts_enabled,
-            "hsts_subdomains": host.hsts_subdomains,
-            "http2_support": host.http2_support,
-            "http3_support": host.http3_support,
-            "certificate_id": host.certificate_id,
-            "certificate_domain_names": host.certificate_domain_names,
-            "certificate_provider": host.certificate_provider,
-            "certificate_renewable": host.certificate_renewable,
-            "nginx_online": host.nginx_online,
-            "nginx_error": host.nginx_error,
-        }
+        return _without_removed(
+            {
+                "domain_names": host.domain_names,
+                "ssl_forced": host.ssl_forced,
+                "hsts_enabled": host.hsts_enabled,
+                "hsts_subdomains": host.hsts_subdomains,
+                "http2_support": host.http2_support,
+                "http3_support": host.http3_support,
+                "certificate_id": host.certificate_id,
+                "certificate_domain_names": host.certificate_domain_names,
+                "certificate_provider": host.certificate_provider,
+                "certificate_renewable": host.certificate_renewable,
+                "nginx_online": host.nginx_online,
+                "nginx_error": host.nginx_error,
+            }
+        )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         try:
@@ -299,25 +322,27 @@ class RedirectionHostEnabledSwitch(NPMplusRedirectionHostEntity, SwitchEntity):
         host = self.redirection_host
         if not host:
             return {}
-        return {
-            "domain_names": host.domain_names,
-            "forward_domain_name": host.forward_domain_name,
-            "forward_scheme": host.forward_scheme,
-            "forward_http_code": host.forward_http_code,
-            "preserve_path": host.preserve_path,
-            "ssl_forced": host.ssl_forced,
-            "block_exploits": host.block_exploits,
-            "hsts_enabled": host.hsts_enabled,
-            "hsts_subdomains": host.hsts_subdomains,
-            "http2_support": host.http2_support,
-            "http3_support": host.http3_support,
-            "certificate_domain_names": host.certificate_domain_names,
-            "certificate_provider": host.certificate_provider,
-            "certificate_renewable": host.certificate_renewable,
-            "certificate_id": host.certificate_id,
-            "nginx_online": host.nginx_online,
-            "nginx_error": host.nginx_error,
-        }
+        return _without_removed(
+            {
+                "domain_names": host.domain_names,
+                "forward_domain_name": host.forward_domain_name,
+                "forward_scheme": host.forward_scheme,
+                "forward_http_code": host.forward_http_code,
+                "preserve_path": host.preserve_path,
+                "ssl_forced": host.ssl_forced,
+                "block_exploits": host.block_exploits,
+                "hsts_enabled": host.hsts_enabled,
+                "hsts_subdomains": host.hsts_subdomains,
+                "http2_support": host.http2_support,
+                "http3_support": host.http3_support,
+                "certificate_domain_names": host.certificate_domain_names,
+                "certificate_provider": host.certificate_provider,
+                "certificate_renewable": host.certificate_renewable,
+                "certificate_id": host.certificate_id,
+                "nginx_online": host.nginx_online,
+                "nginx_error": host.nginx_error,
+            }
+        )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         try:

@@ -50,8 +50,16 @@ class AccessListData:
 
 def _meta_fields(item: dict) -> tuple[bool | None, str | None]:
     """Extract the (nginx_online, nginx_err) diagnostic fields NPMplus attaches to hosts."""
+    if "npmplus_nginx_online" in item:
+        return item["npmplus_nginx_online"], item.get("npmplus_nginx_err") or None
+    # NPMplus up to 2026-12-19 keeps them here.
     meta = item.get("meta") or {}
     return meta.get("nginx_online"), meta.get("nginx_err")
+
+
+def _optional_flag(item: dict, key: str) -> bool | None:
+    """Return a setting, or None if this version of NPMplus does not have it."""
+    return bool(item[key]) if key in item else None
 
 
 @dataclass
@@ -68,10 +76,10 @@ class ProxyHostData:
     certificate_id: int | None
     ssl_forced: bool
     hsts_enabled: bool
-    allow_websocket_upgrade: bool
-    http2_support: bool
-    block_exploits: bool
-    caching_enabled: bool
+    allow_websocket_upgrade: bool | None
+    http2_support: bool | None
+    block_exploits: bool | None
+    caching_enabled: bool | None
     access_list_id: int | None
     certificate_expires_on: datetime | None = None
     certificate_renewable: bool = False
@@ -145,7 +153,7 @@ class DeadHostData:
     ssl_forced: bool
     hsts_enabled: bool
     hsts_subdomains: bool
-    http2_support: bool
+    http2_support: bool | None
     http3_support: bool
     nginx_online: bool | None = None
     nginx_error: str | None = None
@@ -177,10 +185,10 @@ class RedirectionHostData:
     preserve_path: bool
     certificate_id: int | None
     ssl_forced: bool
-    block_exploits: bool
+    block_exploits: bool | None
     hsts_enabled: bool
     hsts_subdomains: bool
-    http2_support: bool
+    http2_support: bool | None
     http3_support: bool
     nginx_online: bool | None = None
     nginx_error: str | None = None
@@ -328,12 +336,10 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
                 certificate_id=certificate_id,
                 ssl_forced=bool(item.get("ssl_forced", False)),
                 hsts_enabled=bool(item.get("hsts_enabled", False)),
-                allow_websocket_upgrade=bool(
-                    item.get("allow_websocket_upgrade", False)
-                ),
-                http2_support=bool(item.get("http2_support", False)),
-                block_exploits=bool(item.get("block_exploits", False)),
-                caching_enabled=bool(item.get("caching_enabled", False)),
+                allow_websocket_upgrade=_optional_flag(item, "allow_websocket_upgrade"),
+                http2_support=_optional_flag(item, "http2_support"),
+                block_exploits=_optional_flag(item, "block_exploits"),
+                caching_enabled=_optional_flag(item, "caching_enabled"),
                 access_list_id=item.get("access_list_id") or None,
                 certificate_expires_on=cert.expires_on if cert else None,
                 certificate_renewable=cert.is_renewable if cert else False,
@@ -354,7 +360,9 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
                 udp_forwarding=bool(item.get("udp_forwarding", False)),
                 enabled=bool(item.get("enabled", True)),
                 certificate_id=item.get("certificate_id") or None,
-                description=item.get("npmplus_description") or None,
+                description=item.get("npmplus_name")
+                or item.get("npmplus_description")
+                or None,
             )
 
         dead_hosts: dict[int, DeadHostData] = {}
@@ -372,7 +380,7 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
                 ssl_forced=bool(item.get("ssl_forced", False)),
                 hsts_enabled=bool(item.get("hsts_enabled", False)),
                 hsts_subdomains=bool(item.get("hsts_subdomains", False)),
-                http2_support=bool(item.get("http2_support", False)),
+                http2_support=_optional_flag(item, "http2_support"),
                 http3_support=bool(item.get("npmplus_http3_support", False)),
                 nginx_online=nginx_online,
                 nginx_error=nginx_error,
@@ -399,10 +407,10 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
                 preserve_path=bool(item.get("preserve_path", False)),
                 certificate_id=certificate_id,
                 ssl_forced=bool(item.get("ssl_forced", False)),
-                block_exploits=bool(item.get("block_exploits", False)),
+                block_exploits=_optional_flag(item, "block_exploits"),
                 hsts_enabled=bool(item.get("hsts_enabled", False)),
                 hsts_subdomains=bool(item.get("hsts_subdomains", False)),
-                http2_support=bool(item.get("http2_support", False)),
+                http2_support=_optional_flag(item, "http2_support"),
                 http3_support=bool(item.get("npmplus_http3_support", False)),
                 nginx_online=nginx_online,
                 nginx_error=nginx_error,
