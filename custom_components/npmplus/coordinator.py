@@ -35,7 +35,8 @@ class CertificateData:
         Custom/uploaded certificates (provider "other") have no ACME account
         behind them, so the renew endpoint has nothing to renew.
         """
-        return self.provider == "letsencrypt"
+        # The first name is from NPMplus up to 2026-12-19.
+        return self.provider in ("letsencrypt", "acme")
 
 
 @dataclass

@@ -68,6 +68,8 @@ def _cert(cert_id: int, days: float | None, provider: str = "letsencrypt"):
 def test_certificate_is_renewable() -> None:
     assert _cert(1, 30).is_renewable
     assert not _cert(2, 30, provider="other").is_renewable
+    assert _cert(3, 30, "acme").is_renewable
+    assert not _cert(4, 30, "mtls").is_renewable
 
 
 def test_build_summary_certificate_buckets_are_cumulative() -> None:
