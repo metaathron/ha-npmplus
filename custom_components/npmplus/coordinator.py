@@ -72,7 +72,7 @@ class ProxyHostData:
     enabled: bool
     forward_scheme: str
     forward_host: str
-    forward_port: int
+    forward_port: int | None
     certificate_id: int | None
     ssl_forced: bool
     hsts_enabled: bool
@@ -102,8 +102,12 @@ class ProxyHostData:
         return f"{scheme}://{self.primary_domain}"
 
     @property
-    def local_url(self) -> str:
-        return f"{self.forward_scheme}://{self.forward_host}:{self.forward_port}"
+    def local_url(self) -> str | None:
+        """Return where requests go. Files and empty hosts have no URL."""
+        if self.forward_scheme in ("path", "empty") or not self.forward_host:
+            return None
+        port = f":{self.forward_port}" if self.forward_port else ""
+        return f"{self.forward_scheme}://{self.forward_host}{port}"
 
 
 @dataclass

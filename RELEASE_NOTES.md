@@ -3,6 +3,7 @@
 ### Fixed
 
 - Prepared for the next version of NPMplus, which changes its API. The **nginx problem** sensors would stop working and streams would lose their names. Settings that NPMplus no longer has are left out of the attributes.
+- **Local URL** no longer ends with `:None` for hosts that forward to an upstream. It is unknown for hosts that serve files or nothing.
 
 ## v1.1.1
 

@@ -164,3 +164,32 @@ async def test_both_forms_of_the_api(
     assert ("block_exploits" in attributes) is current
     assert attributes.get("access_list_id") == (3 if current else None)
     assert any("MariaDB" in state.name for state in hass.states.async_all("switch"))
+
+
+@pytest.mark.parametrize(
+    ("scheme", "target", "port", "expected"),
+    [
+        ("http", "web", 80, "http://web:80"),
+        ("https", "up_1", None, "https://up_1"),
+        ("path", "/data/www", None, "unknown"),
+        ("empty", "", None, "unknown"),
+    ],
+)
+async def test_local_url(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    client: AsyncMock,
+    scheme: str,
+    target: str,
+    port: int | None,
+    expected: str,
+) -> None:
+    """Not every host forwards to a server with a port."""
+    client.async_get_proxy_hosts.return_value[0] |= {
+        "forward_scheme": scheme,
+        "forward_host": target,
+        "forward_port": port,
+    }
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.proxy_www_example_com_local_url").state == expected
