@@ -1,5 +1,9 @@
 ## v1.2.0
 
+### Added
+
+- Every proxy host has a sensor **Auth request** with the service that checks its visitors, such as `authelia` or `tinyauth`. Its attributes show locations that are protected differently than the host.
+
 ### Fixed
 
 - Prepared for the next version of NPMplus, which changes its API. The **nginx problem** sensors would stop working and streams would lose their names. Settings that NPMplus no longer has are left out of the attributes.

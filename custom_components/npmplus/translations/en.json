@@ -71,6 +71,7 @@
       "proxy_certificate_days_remaining": { "name": "Certificate days remaining" },
       "proxy_public_url": { "name": "Public URL" },
       "proxy_local_url": { "name": "Local URL" },
+      "proxy_auth_request": { "name": "Auth request", "state": { "none": "None" } },
       "proxy_hosts_total": { "name": "Proxy hosts total" },
       "proxy_hosts_enabled": { "name": "Proxy hosts enabled" },
       "proxy_hosts_disabled": { "name": "Proxy hosts disabled" },

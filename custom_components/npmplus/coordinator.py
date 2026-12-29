@@ -62,6 +62,22 @@ def _optional_flag(item: dict, key: str) -> bool | None:
     return bool(item[key]) if key in item else None
 
 
+def _auth_request_locations(item: dict) -> dict[str, str]:
+    """Return enabled locations with another auth request than their host has."""
+    host_value = item.get("npmplus_auth_request")
+    differing = {}
+    for location in item.get("locations") or []:
+        # The second name is from NPMplus up to 2026-12-19.
+        if not location.get("enabled", location.get("npmplus_enabled", True)):
+            continue
+        value = location.get("npmplus_auth_request") or "none"
+        if value not in ("global", host_value):
+            prefix = location.get("location_type") or ""
+            path = location.get("path", "")
+            differing[f"{prefix} {path}".strip()] = value
+    return differing
+
+
 @dataclass
 class ProxyHostData:
     """A single NPMplus proxy host, with certificate data merged in."""
@@ -87,6 +103,10 @@ class ProxyHostData:
     certificate_provider: str | None = None
     nginx_online: bool | None = None
     nginx_error: str | None = None
+    # None if NPMplus does not report it.
+    auth_request: str | None = None
+    auth_request_upstream: str | None = None
+    auth_request_locations: dict[str, str] = field(default_factory=dict)
 
     @property
     def slug(self) -> str:
@@ -351,6 +371,9 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
                 certificate_provider=cert.provider if cert else None,
                 nginx_online=nginx_online,
                 nginx_error=nginx_error,
+                auth_request=item.get("npmplus_auth_request"),
+                auth_request_upstream=item.get("npmplus_auth_request_upstream") or None,
+                auth_request_locations=_auth_request_locations(item),
             )
 
         streams: dict[int, StreamData] = {}

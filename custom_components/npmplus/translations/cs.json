@@ -71,6 +71,7 @@
       "proxy_certificate_days_remaining": { "name": "Dní do vypršení certifikátu" },
       "proxy_public_url": { "name": "Veřejná URL" },
       "proxy_local_url": { "name": "Lokální URL" },
+      "proxy_auth_request": { "name": "Auth request", "state": { "none": "Žádný" } },
       "proxy_hosts_total": { "name": "Proxy hosté celkem" },
       "proxy_hosts_enabled": { "name": "Proxy hosté povoleni" },
       "proxy_hosts_disabled": { "name": "Proxy hosté zakázáni" },

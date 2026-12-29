@@ -51,6 +51,10 @@ async def async_setup_entry(
                 )
                 entities.append(ProxyHostPublicUrlSensor(coordinator, entry, host_id))
                 entities.append(ProxyHostLocalUrlSensor(coordinator, entry, host_id))
+                if coordinator.data.proxy_hosts[host_id].auth_request is not None:
+                    entities.append(
+                        ProxyHostAuthRequestSensor(coordinator, entry, host_id)
+                    )
 
         if not server_entities_added:
             server_entities_added = True
@@ -189,6 +193,33 @@ class ProxyHostLocalUrlSensor(_ProxyHostSensorBase):
     def native_value(self) -> str | None:
         host = self.proxy_host
         return host.local_url if host else None
+
+
+class ProxyHostAuthRequestSensor(_ProxyHostSensorBase):
+    """Which service checks visitors of the host, or none.
+
+    This is what is selected in NPMplus. An auth_request written by hand in
+    the advanced config is not reported by the API.
+    """
+
+    _suffix = "auth_request"
+    _attr_translation_key = "proxy_auth_request"
+    _attr_icon = "mdi:shield-account-outline"
+
+    @property
+    def native_value(self) -> str | None:
+        host = self.proxy_host
+        return host.auth_request if host else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        host = self.proxy_host
+        if not host:
+            return {}
+        return {
+            "upstream": host.auth_request_upstream,
+            "differing_locations": host.auth_request_locations,
+        }
 
 
 class ServerSummarySensor(NPMplusServerEntity, SensorEntity):

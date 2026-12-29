@@ -193,3 +193,71 @@ async def test_local_url(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.proxy_www_example_com_local_url").state == expected
+
+
+@pytest.mark.parametrize(
+    ("values", "state", "upstream", "locations"),
+    [
+        ({"npmplus_auth_request": "none"}, "none", None, {}),
+        (
+            {
+                "npmplus_auth_request": "authelia",
+                "npmplus_auth_request_upstream": "http://auth.private.test:9091",
+                "locations": [
+                    {"path": "/same", "npmplus_auth_request": "authelia"},
+                    {"path": "/inherits", "npmplus_auth_request": "global"},
+                    {"path": "/api", "npmplus_auth_request": "none"},
+                    {"path": "/older"},
+                    {
+                        "path": "^/x",
+                        "location_type": "~",
+                        "npmplus_auth_request": "anubis",
+                    },
+                    {
+                        "path": "/off",
+                        "enabled": False,
+                        "npmplus_auth_request": "none",
+                    },
+                    {
+                        "path": "/off2",
+                        "npmplus_enabled": False,
+                        "npmplus_auth_request": "none",
+                    },
+                ],
+            },
+            "authelia",
+            "http://auth.private.test:9091",
+            {"/api": "none", "/older": "none", "~ ^/x": "anubis"},
+        ),
+    ],
+)
+async def test_auth_request(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    client: AsyncMock,
+    values: dict,
+    state: str,
+    upstream: str | None,
+    locations: dict[str, str],
+) -> None:
+    """The sensor also tells about locations that are protected differently."""
+    client.async_get_proxy_hosts.return_value[0] |= values
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    sensor = hass.states.get("sensor.proxy_www_example_com_auth_request")
+    assert sensor.state == state
+    assert sensor.attributes["upstream"] == upstream
+    assert sensor.attributes["differing_locations"] == locations
+
+    text = repr(await async_get_config_entry_diagnostics(hass, entry))
+    assert "private.test" not in text
+    assert "/api" not in text
+
+
+async def test_no_auth_request_without_support(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """Nothing is claimed about a server that does not report it."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.proxy_www_example_com_auth_request") is None

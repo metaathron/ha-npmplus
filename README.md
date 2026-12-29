@@ -60,6 +60,7 @@ One device per proxy host (named after its primary domain), with:
 - `sensor.proxy_<domain>_certificate_expiration` - certificate expiration timestamp (attribute: `certificate_id`)
 - `sensor.proxy_<domain>_certificate_days_remaining` - days until the certificate expires (negative if already expired)
 - `sensor.proxy_<domain>_public_url` / `sensor.proxy_<domain>_local_url` - the state is the URL itself, so it can be used directly in automations or clickable Lovelace cards
+- `sensor.proxy_<domain>_auth_request` - the service selected in **Auth Request**, such as `authelia`, `authentik`, `tinyauth`, `voidauth`, `oauth2proxy` or `anubis`, otherwise `none`. Attributes: `upstream` (address of the service, if it is set for the host) and `differing_locations` (enabled locations with another setting than the host). An `auth_request` written by hand in the advanced config is not recognized
 - `button.proxy_<domain>_renew_certificate` - force-renew the assigned certificate. Automatically unavailable for custom/uploaded certificates, which can't be renewed through the API
 
 ### Streams
