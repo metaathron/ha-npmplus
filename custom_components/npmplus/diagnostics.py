@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from .coordinator import NPMplusConfigEntry
 
 TO_REDACT = {
+    "access_lists",
     "auth_request_locations",
     "auth_request_upstream",
     CONF_PASSWORD,

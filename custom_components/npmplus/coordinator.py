@@ -70,6 +70,19 @@ def _optional_flag(item: dict, key: str) -> bool | None:
     return bool(item[key]) if key in item else None
 
 
+def _access_list_names(item: dict, names: dict[int, str]) -> list[str]:
+    """Return the access lists of a host in all forms the API has had."""
+    if item.get("npmplus_access_list_type", "custom") != "custom":
+        return []
+    if "access_lists" in item:
+        ids = [access_list["id"] for access_list in item["access_lists"] or []]
+    elif "npmplus_access_list_ids" in item:
+        ids = item["npmplus_access_list_ids"] or []
+    else:
+        ids = [item["access_list_id"]] if item.get("access_list_id") else []
+    return [names.get(list_id) or str(list_id) for list_id in ids]
+
+
 def _auth_request_locations(item: dict) -> dict[str, str]:
     """Return enabled locations with another auth request than their host has."""
     host_value = item.get("npmplus_auth_request")
@@ -111,6 +124,7 @@ class ProxyHostData:
     certificate_provider: str | None = None
     nginx_online: bool | None = None
     nginx_error: str | None = None
+    access_lists: list[str] = field(default_factory=list)
     # None if NPMplus does not report it.
     auth_request: str | None = None
     auth_request_upstream: str | None = None
@@ -372,6 +386,9 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
         def _cert_for(certificate_id: int | None) -> CertificateData | None:
             return certificates.get(certificate_id) if certificate_id else None
 
+        access_list_names = {
+            item["id"]: item.get("name", "") for item in raw_access_lists
+        }
         proxy_hosts: dict[int, ProxyHostData] = {}
         for item in raw_hosts:
             domain_names = item.get("domain_names") or ["unknown"]
@@ -400,6 +417,7 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
                 certificate_provider=cert.provider if cert else None,
                 nginx_online=nginx_online,
                 nginx_error=nginx_error,
+                access_lists=_access_list_names(item, access_list_names),
                 auth_request=item.get("npmplus_auth_request"),
                 auth_request_upstream=item.get("npmplus_auth_request_upstream") or None,
                 auth_request_locations=_auth_request_locations(item),

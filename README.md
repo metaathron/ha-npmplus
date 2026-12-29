@@ -53,7 +53,7 @@ Connection settings and credentials - including the host/IP itself, e.g. after m
 
 One device per proxy host (named after its primary domain), with:
 
-- `switch.proxy_<domain>_enabled` - enable/disable the host. Attributes: `domain_names`, `forward_scheme`, `forward_host`, `forward_port`, `ssl_forced`, `hsts_enabled`, `allow_websocket_upgrade`, `http2_support`, `block_exploits`, `caching_enabled`, `access_list_id`, `certificate_id`, `nginx_online`, `nginx_error`
+- `switch.proxy_<domain>_enabled` - enable/disable the host. Attributes: `domain_names`, `forward_scheme`, `forward_host`, `forward_port`, `ssl_forced`, `hsts_enabled`, `allow_websocket_upgrade`, `http2_support`, `block_exploits`, `caching_enabled`, `access_list_id`, `access_lists` (names), `certificate_id`, `nginx_online`, `nginx_error`
 - `binary_sensor.proxy_<domain>_ssl_enabled` - whether a certificate is assigned
 - `binary_sensor.proxy_<domain>_force_https` - whether HTTPS is forced
 - `binary_sensor.proxy_<domain>_nginx_problem` - **on** when nginx failed to load this host's config (`device_class: problem`); the `nginx_error` attribute has the detail

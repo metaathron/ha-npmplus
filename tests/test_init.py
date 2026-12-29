@@ -337,3 +337,49 @@ async def test_version_is_checked_only_sometimes(
     with patch("custom_components.npmplus.coordinator.monotonic", return_value=1e12):
         await entry.runtime_data.async_refresh()
     assert client.async_check_version.await_count == 3
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (
+            {
+                "npmplus_access_list_type": "custom",
+                "npmplus_access_list_ids": [2, 1],
+                "access_list_id": 1,
+            },
+            ["private.test guests", "Home"],
+        ),
+        (
+            {
+                "npmplus_access_list_type": "custom",
+                "access_lists": [{"id": 1, "name": "Home"}],
+            },
+            ["Home"],
+        ),
+        # The old setting can still be there, but it does not apply.
+        ({"npmplus_access_list_type": "public", "access_list_id": 1}, []),
+        ({"access_list_id": 1}, ["Home"]),
+        ({"npmplus_access_list_type": "custom", "npmplus_access_list_ids": [9]}, ["9"]),
+        ({}, []),
+    ],
+)
+async def test_access_lists(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    client: AsyncMock,
+    values: dict,
+    expected: list[str],
+) -> None:
+    """Names say more than numbers. A host can have several access lists."""
+    client.async_get_access_lists.return_value = [
+        {"id": 1, "name": "Home"},
+        {"id": 2, "name": "private.test guests"},
+    ]
+    client.async_get_proxy_hosts.return_value[0] |= values
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    switch = hass.states.get("switch.proxy_www_example_com_enabled")
+    assert switch.attributes["access_lists"] == expected
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert "private.test" not in repr(diagnostics)

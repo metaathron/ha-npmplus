@@ -4,6 +4,7 @@
 
 - Every proxy host has a sensor **Auth request** with the service that checks its visitors, such as `authelia` or `tinyauth`. Its attributes show locations that are protected differently than the host.
 - An **Update** entity tells about a new release of NPMplus. NPMplus itself checks for it on GitHub. The update cannot be installed from Home Assistant.
+- The switch of a proxy host has an attribute `access_lists` with the names of its access lists.
 
 ### Fixed
 

@@ -141,6 +141,7 @@ class ProxyHostEnabledSwitch(NPMplusProxyHostEntity, SwitchEntity):
                 "block_exploits": host.block_exploits,
                 "caching_enabled": host.caching_enabled,
                 "access_list_id": host.access_list_id,
+                "access_lists": host.access_lists,
                 "certificate_id": host.certificate_id,
                 "nginx_online": host.nginx_online,
                 "nginx_error": host.nginx_error,
