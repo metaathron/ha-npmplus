@@ -45,6 +45,7 @@ class Server:
     def __init__(self) -> None:
         self.password = "good"
         self.two_factor = False
+        self.public_version = True
         self.forbidden: set[str] = set()
         self.login_status: int | None = None
         self.answers: dict[str, Any] = {
@@ -71,7 +72,7 @@ class Server:
                 200, {"expires": expires}, cookies={"__Host-Http-token": self.password}
             )
         if path == "/":
-            return FakeResponse(200, {"version": "1"})
+            return FakeResponse(200, {"version": "1"} if self.public_version else {})
         if headers.get("Cookie") != f"__Host-Http-token={self.password}":
             return FakeResponse(401, {"error": {"message": "Invalid or expired token"}})
         if path in self.forbidden:
@@ -260,3 +261,25 @@ async def test_session_stores_no_cookies(hass: HomeAssistant) -> None:
     assert isinstance(
         async_create_session(hass, True).cookie_jar, aiohttp.DummyCookieJar
     )
+
+
+@pytest.mark.parametrize("public", [True, False])
+async def test_server_version(
+    hass: HomeAssistant, server: Server, session: FakeSession, public: bool
+) -> None:
+    """The next NPMplus tells the version only after a login."""
+    server.public_version = public
+    server.answers["/version/check"] = {"current": "1", "latest": "2"}
+    await _setup(hass)
+    assert hass.states.get("sensor.npmplus_server_version").state == "1"
+
+
+async def test_missing_version_breaks_nothing(
+    hass: HomeAssistant, server: Server, session: FakeSession
+) -> None:
+    """The version is only for information."""
+    server.public_version = False
+    server.forbidden = {"/version/check"}
+    entry = await _setup(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.states.get("sensor.npmplus_server_version").state == "unknown"
