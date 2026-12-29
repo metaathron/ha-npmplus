@@ -18,11 +18,10 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 import voluptuous as vol
 
-from .api import NPMplusApiError, NPMplusClient
+from .api import NPMplusApiError, NPMplusClient, async_create_session
 from .const import (
     ATTR_CERTIFICATE_ID,
     ATTR_CONFIG_ENTRY_ID,
@@ -109,14 +108,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: NPMplusConfigEntry) -> bool:
     """Set up NPMplus from a config entry."""
-    session = async_get_clientsession(hass, verify_ssl=entry.data[CONF_VERIFY_SSL])
     client = NPMplusClient(
         host=entry.data[CONF_HOST],
         port=entry.data[CONF_PORT],
         identity=entry.data[CONF_USERNAME],
         secret=entry.data[CONF_PASSWORD],
         verify_ssl=entry.data[CONF_VERIFY_SSL],
-        session=session,
+        session=async_create_session(hass, entry.data[CONF_VERIFY_SSL]),
     )
 
     scan_interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
@@ -134,8 +132,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: NPMplusConfigEntry) -> b
         .id
     )
     entry.runtime_data = coordinator
-
-    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
     # Device/entity pruning and device-name sync are relatively expensive
     # (they walk the whole device/entity registry) and only ever need to run
@@ -175,13 +171,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: NPMplusConfigEntry) -> b
 async def async_unload_entry(hass: HomeAssistant, entry: NPMplusConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-
-
-async def _async_update_listener(
-    hass: HomeAssistant, entry: NPMplusConfigEntry
-) -> None:
-    """Reload the entry when options (e.g. scan interval) change."""
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 def _async_sync_proxy_device_names(

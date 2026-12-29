@@ -40,7 +40,7 @@ Requires Home Assistant 2026.8 or newer.
 4. Enter:
    - Host or IP address of your NPMplus instance
    - Port (admin UI / API, default `81`)
-   - Email address and password of an NPMplus user
+   - Email address and password of an NPMplus user. It must be able to view all kinds of hosts, streams, certificates and access lists, and must not use two-factor authentication; a separate user for Home Assistant is a good idea
    - Whether to verify the SSL certificate (NPMplus commonly runs on a self-signed certificate on port 81 - leave this off unless you have a trusted certificate there)
 
 Connection settings and credentials - including the host/IP itself, e.g. after moving your NPMplus instance to a new server - can be changed later from the integration's **Reconfigure** option, and the polling interval from its **Options**, without needing to remove and re-add the integration.

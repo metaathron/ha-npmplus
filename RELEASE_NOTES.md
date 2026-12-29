@@ -1,3 +1,21 @@
+## v1.1.1
+
+### Fixed
+
+- The login to NPMplus is no longer stored together with the cookies of other integrations. It could be sent to other services on the same hostname, and two NPMplus instances on one hostname logged each other out.
+- An unexpected answer, for example the maintenance page of a proxy, no longer removes the devices and entities of all hosts.
+- After the password is changed in NPMplus, the integration no longer tries the old one again and again. NPMplus blocked further logins, including yours.
+- Renewing a certificate no longer ends with a timeout after 20 seconds.
+- Hosts and streams that disappear and come back get their entities back without a restart.
+- The names of 404 and redirection hosts follow a change of the domain.
+- The address can be changed in **Reconfigure** without blocking the old one, and one NPMplus can no longer be added twice that way.
+- An IPv6 address can be entered without brackets.
+
+### Changed
+
+- When adding NPMplus, the integration explains that the account uses two-factor authentication, may not view everything that is needed, or that NPMplus blocks logins after too many failures.
+- The texts of the services are translated to Czech.
+
 ## v1.1.0
 
 ### Fixed

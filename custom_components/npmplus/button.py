@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import logging
-
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -17,10 +15,9 @@ from .entity import (
     NPMplusDeadHostEntity,
     NPMplusProxyHostEntity,
     NPMplusRedirectionHostEntity,
+    take_new_ids,
     unique_domain_slug,
 )
-
-_LOGGER = logging.getLogger(__name__)
 
 # Note: these buttons deliberately do NOT expose certificate details as
 # extra_state_attributes. Home Assistant drops all attributes whenever an
@@ -47,27 +44,26 @@ async def async_setup_entry(
     def _add_new_entities() -> None:
         entities: list[ButtonEntity] = []
 
-        new_host_ids = set(coordinator.data.proxy_hosts) - known_host_ids
+        new_host_ids = take_new_ids(known_host_ids, coordinator.data.proxy_hosts)
         if new_host_ids:
-            known_host_ids.update(new_host_ids)
             entities.extend(
                 ProxyHostRenewCertificateButton(coordinator, entry, host_id)
                 for host_id in new_host_ids
             )
 
-        new_dead_host_ids = set(coordinator.data.dead_hosts) - known_dead_host_ids
+        new_dead_host_ids = take_new_ids(
+            known_dead_host_ids, coordinator.data.dead_hosts
+        )
         if new_dead_host_ids:
-            known_dead_host_ids.update(new_dead_host_ids)
             entities.extend(
                 DeadHostRenewCertificateButton(coordinator, entry, host_id)
                 for host_id in new_dead_host_ids
             )
 
-        new_redirection_host_ids = (
-            set(coordinator.data.redirection_hosts) - known_redirection_host_ids
+        new_redirection_host_ids = take_new_ids(
+            known_redirection_host_ids, coordinator.data.redirection_hosts
         )
         if new_redirection_host_ids:
-            known_redirection_host_ids.update(new_redirection_host_ids)
             entities.extend(
                 RedirectionHostRenewCertificateButton(coordinator, entry, host_id)
                 for host_id in new_redirection_host_ids

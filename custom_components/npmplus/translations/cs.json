@@ -30,6 +30,9 @@
       }
     },
     "error": {
+      "two_factor": "Tento účet používá dvoufaktorové ověření, které integrace použít nemůže. Vytvoř v NPMplus samostatného uživatele bez něj.",
+      "no_permission": "Tento účet nesmí zobrazit vše, co integrace potřebuje: proxy hosty, přesměrování, 404 hosty, streamy, certifikáty a access listy.",
+      "too_many_attempts": "NPMplus po příliš mnoha neúspěšných pokusech blokuje další přihlášení. Zkus to znovu za pět minut.",
       "cannot_connect": "Nepodařilo se připojit k NPMplus. Zkontrolujte adresu, port a síťovou dostupnost.",
       "invalid_auth": "Neplatná e-mailová adresa nebo heslo.",
       "unknown": "Neočekávaná chyba, zkontrolujte log."
@@ -91,6 +94,32 @@
       "proxy_renew_certificate": { "name": "Obnovit certifikát" },
       "dead_host_renew_certificate": { "name": "{domain} obnovit certifikát" },
       "redirection_host_renew_certificate": { "name": "{domain} obnovit certifikát" }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Obnovit",
+      "description": "Ihned načte data z NPMplus bez čekání na další interval. Bez zadané instance obnoví všechny nastavené.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instance NPMplus",
+          "description": "Která nastavená instance se má obnovit. Prázdné pole znamená všechny."
+        }
+      }
+    },
+    "renew_certificate": {
+      "name": "Obnovit certifikát",
+      "description": "Vynutí obnovu certifikátu přes NPMplus. Funguje jen pro certifikáty Let's Encrypt (ACME), vlastní nahrané certifikáty takto obnovit nejde. Může trvat i několik minut.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instance NPMplus",
+          "description": "Ke které nastavené instanci certifikát patří."
+        },
+        "certificate_id": {
+          "name": "ID certifikátu",
+          "description": "Číselné ID certifikátu v NPMplus. Najdeš ho v atributu certificate_id u přepínačů proxy, 404 a přesměrovaných hostů nebo u senzoru expirace certifikátu."
+        }
+      }
     }
   }
 }

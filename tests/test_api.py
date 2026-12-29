@@ -14,6 +14,7 @@ from custom_components.npmplus.api import (
     NPMplusApiError,
     NPMplusAuthError,
     NPMplusClient,
+    NPMplusConnectionError,
     parse_datetime,
 )
 
@@ -127,7 +128,7 @@ async def test_login_auth_cookie_is_forwarded() -> None:
 
 async def test_login_without_token_or_cookie_fails() -> None:
     session = FakeSession(lambda *a: FakeResponse(200, {"expires": _future()}))
-    with pytest.raises(NPMplusAuthError):
+    with pytest.raises(NPMplusApiError, match="did not contain"):
         await _client(session).async_login()
 
 
@@ -215,3 +216,23 @@ async def test_concurrent_first_requests_cause_a_single_login() -> None:
 )
 def test_parse_datetime(value: Any, expected: datetime | None) -> None:
     assert parse_datetime(value) == expected
+
+
+async def test_renewal_may_take_minutes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The certificate authority can be slow, other requests still time out."""
+    monkeypatch.setattr("custom_components.npmplus.api.API_TIMEOUT", 0.02)
+
+    class SlowResponse(FakeResponse):
+        async def __aenter__(self) -> FakeResponse:
+            await asyncio.sleep(0.05)
+            return self
+
+    def handler(method, url, headers, json):
+        if url.endswith("/tokens"):
+            return FakeResponse(200, {"token": "t", "expires": _future()})
+        return SlowResponse(200, [])
+
+    client = _client(FakeSession(handler))
+    await client.async_renew_certificate(1)
+    with pytest.raises(NPMplusConnectionError):
+        await client.async_get_streams()

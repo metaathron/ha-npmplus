@@ -30,6 +30,9 @@
       }
     },
     "error": {
+      "two_factor": "This account uses two-factor authentication, which integrations cannot use. Create a separate NPMplus user without it.",
+      "no_permission": "This account may not view everything the integration needs: proxy hosts, redirection hosts, 404 hosts, streams, certificates and access lists.",
+      "too_many_attempts": "NPMplus blocks further logins after too many failed ones. Try again in five minutes.",
       "cannot_connect": "Could not connect to NPMplus. Check the host, port, and network access.",
       "invalid_auth": "Invalid email address or password.",
       "unknown": "Unexpected error, please check the logs."
@@ -91,6 +94,32 @@
       "proxy_renew_certificate": { "name": "Renew certificate" },
       "dead_host_renew_certificate": { "name": "{domain} renew certificate" },
       "redirection_host_renew_certificate": { "name": "{domain} renew certificate" }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Refresh",
+      "description": "Force an immediate poll of an NPMplus server, bypassing the normal polling interval. If no instance is given, all configured NPMplus instances are refreshed.",
+      "fields": {
+        "config_entry_id": {
+          "name": "NPMplus instance",
+          "description": "Which configured NPMplus instance to refresh. Leave empty to refresh all configured instances."
+        }
+      }
+    },
+    "renew_certificate": {
+      "name": "Renew certificate",
+      "description": "Force-renew a certificate through the NPMplus API. Only works for Let's Encrypt (ACME) certificates - custom/uploaded certificates cannot be renewed this way. This can take a few minutes.",
+      "fields": {
+        "config_entry_id": {
+          "name": "NPMplus instance",
+          "description": "Which configured NPMplus instance the certificate belongs to."
+        },
+        "certificate_id": {
+          "name": "Certificate ID",
+          "description": "The numeric NPMplus certificate ID. See the certificate_id attribute exposed on proxy/404/redirection host switches, or on the certificate expiration sensor."
+        }
+      }
     }
   }
 }

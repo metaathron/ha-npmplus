@@ -17,7 +17,12 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import PREFIX_PROXY
 from .coordinator import NPMplusConfigEntry, NPMplusDataUpdateCoordinator
-from .entity import NPMplusProxyHostEntity, NPMplusServerEntity, unique_domain_slug
+from .entity import (
+    NPMplusProxyHostEntity,
+    NPMplusServerEntity,
+    take_new_ids,
+    unique_domain_slug,
+)
 
 
 async def async_setup_entry(
@@ -35,9 +40,8 @@ async def async_setup_entry(
         nonlocal server_entities_added
         entities: list[SensorEntity] = []
 
-        new_host_ids = set(coordinator.data.proxy_hosts) - known_host_ids
+        new_host_ids = take_new_ids(known_host_ids, coordinator.data.proxy_hosts)
         if new_host_ids:
-            known_host_ids.update(new_host_ids)
             for host_id in new_host_ids:
                 entities.append(
                     ProxyHostCertificateExpirationSensor(coordinator, entry, host_id)

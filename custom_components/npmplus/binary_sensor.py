@@ -18,6 +18,7 @@ from .entity import (
     NPMplusDeadHostEntity,
     NPMplusProxyHostEntity,
     NPMplusRedirectionHostEntity,
+    take_new_ids,
     unique_domain_slug,
 )
 
@@ -37,9 +38,8 @@ async def async_setup_entry(
     def _add_new_entities() -> None:
         entities: list[BinarySensorEntity] = []
 
-        new_host_ids = set(coordinator.data.proxy_hosts) - known_host_ids
+        new_host_ids = take_new_ids(known_host_ids, coordinator.data.proxy_hosts)
         if new_host_ids:
-            known_host_ids.update(new_host_ids)
             for host_id in new_host_ids:
                 entities.append(ProxyHostSslEnabledSensor(coordinator, entry, host_id))
                 entities.append(ProxyHostForceHttpsSensor(coordinator, entry, host_id))
@@ -47,17 +47,17 @@ async def async_setup_entry(
                     ProxyHostNginxProblemSensor(coordinator, entry, host_id)
                 )
 
-        new_dead_host_ids = set(coordinator.data.dead_hosts) - known_dead_host_ids
+        new_dead_host_ids = take_new_ids(
+            known_dead_host_ids, coordinator.data.dead_hosts
+        )
         if new_dead_host_ids:
-            known_dead_host_ids.update(new_dead_host_ids)
             for host_id in new_dead_host_ids:
                 entities.append(DeadHostNginxProblemSensor(coordinator, entry, host_id))
 
-        new_redirection_host_ids = (
-            set(coordinator.data.redirection_hosts) - known_redirection_host_ids
+        new_redirection_host_ids = take_new_ids(
+            known_redirection_host_ids, coordinator.data.redirection_hosts
         )
         if new_redirection_host_ids:
-            known_redirection_host_ids.update(new_redirection_host_ids)
             for host_id in new_redirection_host_ids:
                 entities.append(
                     RedirectionHostNginxProblemSensor(coordinator, entry, host_id)

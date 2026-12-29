@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
@@ -24,10 +23,9 @@ from .entity import (
     NPMplusProxyHostEntity,
     NPMplusRedirectionHostEntity,
     NPMplusStreamEntity,
+    take_new_ids,
     unique_domain_slug,
 )
-
-_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
@@ -46,35 +44,33 @@ async def async_setup_entry(
     def _add_new_entities() -> None:
         new_entities: list[SwitchEntity] = []
 
-        new_host_ids = set(coordinator.data.proxy_hosts) - known_host_ids
+        new_host_ids = take_new_ids(known_host_ids, coordinator.data.proxy_hosts)
         if new_host_ids:
-            known_host_ids.update(new_host_ids)
             new_entities.extend(
                 ProxyHostEnabledSwitch(coordinator, entry, host_id)
                 for host_id in new_host_ids
             )
 
-        new_stream_ids = set(coordinator.data.streams) - known_stream_ids
+        new_stream_ids = take_new_ids(known_stream_ids, coordinator.data.streams)
         if new_stream_ids:
-            known_stream_ids.update(new_stream_ids)
             new_entities.extend(
                 StreamEnabledSwitch(coordinator, entry, stream_id)
                 for stream_id in new_stream_ids
             )
 
-        new_dead_host_ids = set(coordinator.data.dead_hosts) - known_dead_host_ids
+        new_dead_host_ids = take_new_ids(
+            known_dead_host_ids, coordinator.data.dead_hosts
+        )
         if new_dead_host_ids:
-            known_dead_host_ids.update(new_dead_host_ids)
             new_entities.extend(
                 DeadHostEnabledSwitch(coordinator, entry, host_id)
                 for host_id in new_dead_host_ids
             )
 
-        new_redirection_host_ids = (
-            set(coordinator.data.redirection_hosts) - known_redirection_host_ids
+        new_redirection_host_ids = take_new_ids(
+            known_redirection_host_ids, coordinator.data.redirection_hosts
         )
         if new_redirection_host_ids:
-            known_redirection_host_ids.update(new_redirection_host_ids)
             new_entities.extend(
                 RedirectionHostEnabledSwitch(coordinator, entry, host_id)
                 for host_id in new_redirection_host_ids

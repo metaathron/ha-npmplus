@@ -12,16 +12,20 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-import logging
 from typing import Any
 
 import aiohttp
-
-_LOGGER = logging.getLogger(__name__)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 API_TIMEOUT = 20
+# NPMplus answers only once the certificate authority has issued the new one.
+RENEW_TIMEOUT = 300
 # Refresh the token a bit before it actually expires to avoid races.
 TOKEN_REFRESH_MARGIN = timedelta(minutes=5)
+# NPMplus blocks logins from an address after 5 failures within 5 minutes, and
+# that would lock out the user too. After refused credentials wait this long.
+LOGIN_RETRY_DELAY = timedelta(minutes=10)
 # Keep error bodies out of logs/exceptions from growing unbounded.
 _MAX_ERROR_BODY_LENGTH = 500
 
@@ -34,8 +38,40 @@ class NPMplusAuthError(NPMplusApiError):
     """Raised when authentication fails (bad credentials or expired token)."""
 
 
+class NPMplusTwoFactorError(NPMplusAuthError):
+    """Raised when the account needs a second factor, which the API cannot use."""
+
+
+class NPMplusPermissionError(NPMplusApiError):
+    """Raised when the account may not do what was asked."""
+
+
+class NPMplusRateLimitError(NPMplusApiError):
+    """Raised when NPMplus blocks logins after too many failures."""
+
+
 class NPMplusConnectionError(NPMplusApiError):
     """Raised when the host cannot be reached."""
+
+
+@callback
+def async_create_session(
+    hass: HomeAssistant, verify_ssl: bool
+) -> aiohttp.ClientSession:
+    """Return a session that keeps no cookies.
+
+    Home Assistant's shared session stores the cookies of every server and
+    sends them to anything on the same hostname, whatever the port. The login
+    of NPMplus is a cookie, so it would leak to other services and two servers
+    on one hostname would overwrite each other's login. The client passes its
+    cookie along with each request instead, and sets the timeouts itself.
+    """
+    return async_create_clientsession(
+        hass,
+        verify_ssl=verify_ssl,
+        cookie_jar=aiohttp.DummyCookieJar(),
+        timeout=aiohttp.ClientTimeout(total=None),
+    )
 
 
 @dataclass
@@ -68,6 +104,9 @@ class NPMplusClient:
     # requests (e.g. via asyncio.gather) issued right after the token expires
     # triggers a single re-login instead of one login race per request.
     _auth_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+    # The last refused login, repeated without asking until the time is up.
+    _refused: NPMplusAuthError | None = field(default=None, repr=False)
+    _refused_until: datetime | None = field(default=None, repr=False)
 
     @property
     def base_url(self) -> str:
@@ -97,34 +136,61 @@ class NPMplusClient:
                 # The server rejected `rejected`, but another concurrent
                 # caller has already logged in again since then.
                 return
-            url = f"{self.base_url}/tokens"
-            payload = {"identity": self.identity, "secret": self.secret}
-            data, cookie_header = await self._request_with_cookies(
-                "POST", url, json=payload, authenticated=False, is_login_request=True
+            if self._refused and datetime.now(UTC) < self._refused_until:
+                raise type(self._refused)(*self._refused.args)
+            try:
+                self.token = await self._async_request_token()
+            except NPMplusAuthError as err:
+                self._refused = err
+                self._refused_until = datetime.now(UTC) + LOGIN_RETRY_DELAY
+                raise
+            self._refused = None
+
+    async def _async_request_token(self) -> NPMplusToken:
+        """Log in and return the new credential."""
+        url = f"{self.base_url}/tokens"
+        payload = {"identity": self.identity, "secret": self.secret}
+        data, cookie_header = await self._request_with_cookies(
+            "POST", url, json=payload, authenticated=False, is_login_request=True
+        )
+
+        if not isinstance(data, dict):
+            raise NPMplusApiError("Unexpected answer to the login")
+        # NPMplus, nginx-proxy-manager. The credential that comes with it is
+        # only good for sending the second factor.
+        if "requiresTotp" in data or data.get("requires_2fa"):
+            raise NPMplusTwoFactorError("The account uses two-factor authentication")
+
+        token_value = data.get("token")
+        expires_raw = data.get("expires")
+
+        if not token_value and not cookie_header:
+            raise NPMplusApiError(
+                "Login response did not contain a token or auth cookie"
             )
 
-            token_value = data.get("token")
-            expires_raw = data.get("expires")
-
-            if not token_value and not cookie_header:
-                raise NPMplusAuthError(
-                    "Login response did not contain a token or auth cookie"
-                )
-
-            expires_at = _parse_datetime(expires_raw) or (
-                datetime.now(UTC) + timedelta(hours=1)
-            )
-            self.token = NPMplusToken(
-                value=token_value, cookie_header=cookie_header, expires_at=expires_at
-            )
+        expires_at = _parse_datetime(expires_raw) or (
+            datetime.now(UTC) + timedelta(hours=1)
+        )
+        return NPMplusToken(
+            value=token_value, cookie_header=cookie_header, expires_at=expires_at
+        )
 
     async def async_ensure_token(self) -> None:
         if not self.token.is_valid:
             await self.async_login()
 
     async def async_validate(self) -> None:
-        """Used by the config flow to validate host/credentials."""
+        """Check that everything the integration reads is accessible."""
         await self.async_login()
+        await asyncio.gather(
+            self.async_get_proxy_hosts(),
+            self.async_get_streams(),
+            self.async_get_certificates(),
+            self.async_get_dead_hosts(),
+            self.async_get_redirection_hosts(),
+            self.async_get_access_lists(),
+        )
 
     # ------------------------------------------------------------------
     # Read endpoints
@@ -192,7 +258,9 @@ class NPMplusClient:
 
     async def async_renew_certificate(self, certificate_id: int) -> None:
         await self._authenticated_request(
-            "POST", f"/nginx/certificates/{certificate_id}/renew"
+            "POST",
+            f"/nginx/certificates/{certificate_id}/renew",
+            timeout=RENEW_TIMEOUT,
         )
 
     # ------------------------------------------------------------------
@@ -200,7 +268,11 @@ class NPMplusClient:
     # ------------------------------------------------------------------
     async def _authenticated_get(self, path: str) -> list[dict[str, Any]]:
         result = await self._authenticated_request("GET", path)
-        return result if isinstance(result, list) else []
+        # Never take it for an empty list: everything would be removed from
+        # Home Assistant, for example when a proxy shows its maintenance page.
+        if not isinstance(result, list):
+            raise NPMplusApiError(f"Unexpected answer to {path}")
+        return result
 
     async def _authenticated_request(
         self, method: str, path: str, **kwargs: Any
@@ -210,9 +282,10 @@ class NPMplusClient:
         url = f"{self.base_url}{path}"
         try:
             return await self._request(method, url, authenticated=True, **kwargs)
-        except NPMplusAuthError:
+        except (NPMplusAuthError, NPMplusPermissionError):
             # The server rejected a token we still consider valid (revoked,
             # NPMplus restarted with a new cookie secret, clock skew...).
+            # nginx-proxy-manager reports that as a missing permission.
             # Force a fresh login - unless a concurrent request already
             # replaced the rejected token, in which case just retry with it.
             await self.async_login(rejected=failed_token)
@@ -226,6 +299,7 @@ class NPMplusClient:
         authenticated: bool,
         json: dict[str, Any] | None = None,
         is_login_request: bool = False,
+        timeout: float | None = None,
     ) -> Any:
         data, _cookie_header = await self._request_with_cookies(
             method,
@@ -233,6 +307,7 @@ class NPMplusClient:
             authenticated=authenticated,
             json=json,
             is_login_request=is_login_request,
+            timeout=timeout,
         )
         return data
 
@@ -244,6 +319,7 @@ class NPMplusClient:
         authenticated: bool,
         json: dict[str, Any] | None = None,
         is_login_request: bool = False,
+        timeout: float | None = None,
     ) -> tuple[Any, str | None]:
         headers = {"Accept": "application/json"}
         if authenticated:
@@ -255,7 +331,7 @@ class NPMplusClient:
                 raise NPMplusAuthError("No token or auth cookie available")
 
         try:
-            async with asyncio.timeout(API_TIMEOUT):
+            async with asyncio.timeout(timeout or API_TIMEOUT):
                 async with self.session.request(
                     method,
                     url,
@@ -263,14 +339,20 @@ class NPMplusClient:
                     headers=headers,
                     ssl=self.verify_ssl,
                 ) as resp:
-                    if resp.status in (401, 403):
-                        raise NPMplusAuthError(f"Authentication failed ({resp.status})")
-                    # NPM/NPMplus replies to a failed POST /api/tokens with
-                    # HTTP 400 (not 401/403), e.g.:
-                    # {"error": {"code": 400, "message": "Invalid email or password", ...}}
-                    if is_login_request and resp.status == 400:
+                    # Refused credentials: 403 from NPMplus, 400 or 401 from
+                    # nginx-proxy-manager and older versions, e.g.
+                    # {"error": {"code": 400, "message": "Invalid email or password"}}
+                    if is_login_request and resp.status in (400, 401, 403):
                         message = await _safe_error_message(resp)
                         raise NPMplusAuthError(message or "Invalid email or password")
+                    if resp.status == 401:
+                        raise NPMplusAuthError("The login is no longer valid")
+                    if resp.status == 403:
+                        raise NPMplusPermissionError(
+                            f"The account has no permission for {method} {url}"
+                        )
+                    if is_login_request and resp.status == 429:
+                        raise NPMplusRateLimitError("Too many failed logins")
                     if resp.status >= 400:
                         body = (await resp.text())[:_MAX_ERROR_BODY_LENGTH]
                         raise NPMplusApiError(
@@ -292,6 +374,8 @@ class NPMplusClient:
             raise NPMplusConnectionError(str(err)) from err
         except TimeoutError as err:
             raise NPMplusConnectionError("Timeout connecting to NPMplus") from err
+        except ValueError as err:
+            raise NPMplusApiError(f"Invalid JSON from {url}") from err
 
 
 def _extract_cookie_header(resp: aiohttp.ClientResponse) -> str | None:

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import slugify
@@ -101,6 +103,18 @@ def unique_domain_slug(items: dict[int, Any], item_id: int) -> str:
     return base
 
 
+def take_new_ids(known: set[int], current: Iterable[int]) -> set[int]:
+    """Return the IDs that were not known, and remember exactly the current ones.
+
+    IDs that are gone are forgotten, so that something that comes back (after
+    restoring a backup of NPMplus) gets its entities again.
+    """
+    new = set(current) - known
+    known.clear()
+    known.update(current)
+    return new
+
+
 class NPMplusEntity(CoordinatorEntity[NPMplusDataUpdateCoordinator]):
     """Common base for all NPMplus entities."""
 
@@ -167,7 +181,17 @@ class NPMplusStreamEntity(NPMplusEntity):
         return super().available and self.stream is not None
 
 
-class NPMplusDeadHostEntity(NPMplusEntity):
+class _NamedAfterDomain(NPMplusEntity):
+    """An entity on a shared device, named after the domain of its host."""
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        # Home Assistant computes the name once. Forget it, the domain may change.
+        self.__dict__.pop("name", None)
+        super()._handle_coordinator_update()
+
+
+class NPMplusDeadHostEntity(_NamedAfterDomain):
     """Base for entities that belong to the shared 404 Hosts device."""
 
     def __init__(
@@ -203,7 +227,7 @@ class NPMplusDeadHostEntity(NPMplusEntity):
         return {"domain": host.primary_domain if host else f"host {self.host_id}"}
 
 
-class NPMplusRedirectionHostEntity(NPMplusEntity):
+class NPMplusRedirectionHostEntity(_NamedAfterDomain):
     """Base for entities that belong to the shared Redirection Hosts device."""
 
     def __init__(

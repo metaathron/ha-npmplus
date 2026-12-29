@@ -9,11 +9,10 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlow,
+    OptionsFlowWithReload,
 )
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import callback
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     TextSelector,
     TextSelectorConfig,
@@ -21,7 +20,15 @@ from homeassistant.helpers.selector import (
 )
 import voluptuous as vol
 
-from .api import NPMplusAuthError, NPMplusClient, NPMplusConnectionError
+from .api import (
+    NPMplusApiError,
+    NPMplusAuthError,
+    NPMplusClient,
+    NPMplusPermissionError,
+    NPMplusRateLimitError,
+    NPMplusTwoFactorError,
+    async_create_session,
+)
 from .const import (
     CONF_SCAN_INTERVAL,
     CONF_VERIFY_SSL,
@@ -40,7 +47,8 @@ def _normalize_host(raw: str) -> str:
 
     Accepts plain hosts/IPs as well as things users commonly paste in by
     mistake, e.g. "https://example.com", "example.com/", "example.com:81",
-    and bracketed IPv6 literals such as "[2001:db8::1]" or "[2001:db8::1]:81".
+    and IPv6 literals such as "2001:db8::1", "[2001:db8::1]" or
+    "[2001:db8::1]:81". The result can be used in a URL.
     """
     value = raw.strip()
     if "://" in value:
@@ -51,6 +59,8 @@ def _normalize_host(raw: str) -> str:
         if closing != -1:
             return value[: closing + 1]
         return value
+    if value.count(":") > 1:
+        return f"[{value}]"
     value = value.split(":", 1)[0]
     return value
 
@@ -76,15 +86,14 @@ def _connection_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
 
 
 async def _validate_connection(hass, data: dict[str, Any]) -> None:
-    """Raise NPMplusAuthError / NPMplusConnectionError if invalid."""
-    session = async_get_clientsession(hass, verify_ssl=data[CONF_VERIFY_SSL])
+    """Raise NPMplusApiError if NPMplus cannot be used with these settings."""
     client = NPMplusClient(
         host=data[CONF_HOST],
         port=data[CONF_PORT],
         identity=data[CONF_USERNAME],
         secret=data[CONF_PASSWORD],
         verify_ssl=data[CONF_VERIFY_SSL],
-        session=session,
+        session=async_create_session(hass, data[CONF_VERIFY_SSL]),
     )
     await client.async_validate()
 
@@ -152,18 +161,14 @@ class NPMplusConfigFlow(ConfigFlow, domain=DOMAIN):
             user_input[CONF_HOST] = _normalize_host(user_input[CONF_HOST])
             errors = await self._async_try_connect(user_input)
             if not errors:
-                # Intentionally not touching the config entry's unique_id
-                # here (no async_set_unique_id / uniqueness check). It's
-                # derived from host:port at initial setup only, so that
-                # changing the NPMplus host/IP later (e.g. after moving it
-                # to a new server) - which the integration explicitly
-                # supports via this Reconfigure flow - isn't blocked by
-                # HA's built-in "reconfigure must resolve to the same
-                # unique_id" guard. Entities are keyed off the config
-                # entry's internal entry_id, not this value, so this has
-                # no effect on entity identity/history.
+                # The address may change, entities do not depend on it. It only
+                # has to stay unique.
+                unique_id = f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}"
+                if unique_id != reconfigure_entry.unique_id:
+                    await self.async_set_unique_id(unique_id)
+                    self._abort_if_unique_id_configured()
                 return self.async_update_reload_and_abort(
-                    reconfigure_entry, data=user_input
+                    reconfigure_entry, unique_id=unique_id, data=user_input
                 )
 
         return self.async_show_form(
@@ -175,9 +180,16 @@ class NPMplusConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_try_connect(self, data: dict[str, Any]) -> dict[str, str]:
         try:
             await _validate_connection(self.hass, data)
+        except NPMplusTwoFactorError:
+            return {"base": "two_factor"}
         except NPMplusAuthError:
             return {"base": "invalid_auth"}
-        except NPMplusConnectionError:
+        except NPMplusPermissionError:
+            return {"base": "no_permission"}
+        except NPMplusRateLimitError:
+            return {"base": "too_many_attempts"}
+        except NPMplusApiError as err:
+            _LOGGER.debug("Cannot use NPMplus at %s: %s", data[CONF_HOST], err)
             return {"base": "cannot_connect"}
         except Exception:  # noqa: BLE001
             _LOGGER.exception("Unexpected error validating NPMplus connection")
@@ -190,7 +202,7 @@ class NPMplusConfigFlow(ConfigFlow, domain=DOMAIN):
         return NPMplusOptionsFlow()
 
 
-class NPMplusOptionsFlow(OptionsFlow):
+class NPMplusOptionsFlow(OptionsFlowWithReload):
     """Runtime options (polling interval) - not connection identity."""
 
     async def async_step_init(

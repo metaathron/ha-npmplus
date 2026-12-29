@@ -30,6 +30,7 @@ from custom_components.npmplus.entity import unique_domain_slug
         ("[2001:db8::1]", "[2001:db8::1]"),
         ("[2001:db8::1]:81", "[2001:db8::1]"),
         ("https://[2001:db8::1]:81/x", "[2001:db8::1]"),
+        ("2001:db8::1", "[2001:db8::1]"),
     ],
 )
 def test_normalize_host(raw: str, expected: str) -> None:
