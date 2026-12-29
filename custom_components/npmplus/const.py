@@ -11,6 +11,8 @@ DEFAULT_PORT = 81
 DEFAULT_VERIFY_SSL = False
 DEFAULT_SCAN_INTERVAL = 60  # seconds
 MIN_SCAN_INTERVAL = 15
+# NPMplus itself asks GitHub once an hour.
+VERSION_CHECK_INTERVAL = 3600
 
 # Thresholds (days) for certificate expiration "soon" counters on the server
 # device. These are cumulative: a certificate expiring in 3 days counts

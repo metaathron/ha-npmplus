@@ -42,6 +42,7 @@ PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.SENSOR,
     Platform.BUTTON,
+    Platform.UPDATE,
 ]
 
 # Unique-id prefixes for entities that live on a *shared* device (Streams,

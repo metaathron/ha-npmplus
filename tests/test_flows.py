@@ -269,7 +269,7 @@ async def test_server_version(
 ) -> None:
     """The next NPMplus tells the version only after a login."""
     server.public_version = public
-    server.answers["/version/check"] = {"current": "1", "latest": "2"}
+    server.answers["/version/check"] = {"current": "1"}
     await _setup(hass)
     assert hass.states.get("sensor.npmplus_server_version").state == "1"
 

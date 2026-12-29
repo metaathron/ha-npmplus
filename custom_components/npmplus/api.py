@@ -225,14 +225,16 @@ class NPMplusClient:
         data, _cookie_header = await self._request_with_cookies(
             "GET", url, authenticated=False
         )
-        if not isinstance(data, dict):
-            return {}
-        if "version" not in data:
-            # NPMplus newer than 2026-12-19 tells the version only to users.
-            check = await self._authenticated_request("GET", "/version/check")
-            if isinstance(check, dict):
-                data = {**data, "version": check.get("current")}
-        return data
+        return data if isinstance(data, dict) else {}
+
+    async def async_check_version(self) -> dict[str, Any]:
+        """Return what NPMplus knows about its own and the latest version.
+
+        NPMplus asks GitHub, for example ``{"current": "2026-12-09-r1-a30a954-2.15.1",
+        "latest": "2026-12-19-r1", "update_available": true}``.
+        """
+        data = await self._authenticated_request("GET", "/version/check")
+        return data if isinstance(data, dict) else {}
 
     # ------------------------------------------------------------------
     # Write endpoints

@@ -91,6 +91,9 @@
       "next_certificate_expiration": { "name": "Next certificate expiration" },
       "server_version": { "name": "Server version" }
     },
+    "update": {
+      "server_update": { "name": "Update" }
+    },
     "button": {
       "proxy_renew_certificate": { "name": "Renew certificate" },
       "dead_host_renew_certificate": { "name": "{domain} renew certificate" },

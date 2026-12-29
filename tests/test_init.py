@@ -55,6 +55,7 @@ def client() -> AsyncMock:
     mock.async_get_certificates.return_value = []
     mock.async_get_access_lists.return_value = []
     mock.async_get_status.return_value = {}
+    mock.async_check_version = AsyncMock(return_value={})
     with patch("custom_components.npmplus.NPMplusClient", return_value=mock):
         yield mock
 
@@ -261,3 +262,78 @@ async def test_no_auth_request_without_support(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.proxy_www_example_com_auth_request") is None
+
+
+FULL = "2026-12-09-r1-a30a954-2.15.1"
+
+
+@pytest.mark.parametrize(
+    ("check", "state", "latest"),
+    [
+        ({"latest": "2026-12-19-r1", "update_available": True}, "on", "2026-12-19-r1"),
+        (
+            {"latest": "2026-12-09-r1", "update_available": False},
+            "off",
+            "2026-12-09-r1",
+        ),
+        # A development build is newer than the latest release.
+        (
+            {"latest": "2026-11-18-r1", "update_available": False},
+            "off",
+            "2026-12-09-r1",
+        ),
+        # GitHub did not answer.
+        ({"latest": "unknown", "update_available": False}, "unknown", None),
+        ({"latest": None, "update_available": False}, "unknown", None),
+    ],
+)
+async def test_update(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    client: AsyncMock,
+    check: dict,
+    state: str,
+    latest: str | None,
+) -> None:
+    """NPMplus compares its version with the latest release on its own."""
+    client.async_get_status.return_value = {"version": FULL}
+    client.async_check_version.return_value = {"current": FULL, **check}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    update = hass.states.get("update.npmplus")
+    assert update.state == state
+    assert update.attributes["installed_version"] == "2026-12-09-r1"
+    assert update.attributes["latest_version"] == latest
+
+
+async def test_version_is_checked_only_sometimes(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """Every check can make NPMplus ask GitHub."""
+    client.async_get_status.return_value = {"version": FULL}
+    client.async_check_version.return_value = {
+        "current": "another form",
+        "latest": "2026-12-19-r1",
+        "update_available": True,
+    }
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await entry.runtime_data.async_refresh()
+    assert client.async_check_version.await_count == 1
+
+    # Unless NPMplus was just updated.
+    new = "2026-12-19-r1-2587d0b-2.15.1"
+    client.async_get_status.return_value = {"version": new}
+    client.async_check_version.return_value = {
+        "current": new,
+        "latest": "2026-12-19-r1",
+        "update_available": False,
+    }
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert client.async_check_version.await_count == 2
+    assert hass.states.get("update.npmplus").state == "off"
+
+    with patch("custom_components.npmplus.coordinator.monotonic", return_value=1e12):
+        await entry.runtime_data.async_refresh()
+    assert client.async_check_version.await_count == 3

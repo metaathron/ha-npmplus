@@ -6,6 +6,8 @@ import asyncio
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import logging
+import re
+from time import monotonic
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryAuthFailed
 from homeassistant.core import HomeAssistant
@@ -13,7 +15,12 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import NPMplusApiError, NPMplusAuthError, NPMplusClient
 from .api import parse_datetime as _parse_dt
-from .const import CERT_EXPIRY_CRITICAL_DAYS, CERT_EXPIRY_WARNING_DAYS, DOMAIN
+from .const import (
+    CERT_EXPIRY_CRITICAL_DAYS,
+    CERT_EXPIRY_WARNING_DAYS,
+    DOMAIN,
+    VERSION_CHECK_INTERVAL,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -275,6 +282,8 @@ class NPMplusData:
     # Best-effort NPMplus server version (e.g. "2.11.4"), or None if the
     # backend didn't report it / the request failed. Never blocks a refresh.
     server_version: str | None = None
+    # Release that NPMplus recommends or already runs, None if it does not know.
+    latest_version: str | None = None
 
 
 class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
@@ -299,6 +308,22 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
         )
         self.entry = entry
         self.client = client
+        self._version_check: dict = {}
+        self._checked_version: str | None = None
+        self._next_version_check = 0.0
+
+    async def _async_check_version(self, server_version: str | None) -> None:
+        """Find out about updates now and then, or after NPMplus was updated."""
+        updated = server_version != self._checked_version
+        if monotonic() < self._next_version_check and not updated:
+            return
+        self._checked_version = server_version
+        self._next_version_check = monotonic() + VERSION_CHECK_INTERVAL
+        try:
+            self._version_check = await self.client.async_check_version()
+        except NPMplusApiError as err:
+            self._version_check = {}
+            _LOGGER.debug("The latest version is not known: %s", err)
 
     async def _async_update_data(self) -> NPMplusData:
         try:
@@ -329,6 +354,9 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
         except NPMplusApiError:
             status = {}
         server_version = _extract_server_version(status)
+        await self._async_check_version(server_version)
+        # NPMplus newer than 2026-12-19 tells its version only here.
+        server_version = server_version or self._version_check.get("current")
 
         certificates = {
             cert["id"]: CertificateData(
@@ -477,6 +505,7 @@ class NPMplusDataUpdateCoordinator(DataUpdateCoordinator[NPMplusData]):
             summary=summary,
             next_certificate_expiration=next_expiration,
             server_version=server_version,
+            latest_version=_latest_version(self._version_check),
         )
 
 
@@ -554,6 +583,24 @@ def _extract_server_version(status: dict) -> str | None:
         if parts[0] is not None:
             return ".".join(str(p) for p in parts if p is not None)
     return None
+
+
+def release_of(version: str | None) -> str | None:
+    """Return the release that a full version is built from.
+
+    "2026-12-19-r1-2587d0b-2.15.1" is a build of the release "2026-12-19-r1".
+    """
+    match = re.match(r"\d{4}-\d{2}-\d{2}(-r\d+)?", version or "")
+    return match.group(0) if match else version
+
+
+def _latest_version(check: dict) -> str | None:
+    """Return the latest release, if NPMplus knows it."""
+    latest = check.get("latest")
+    if not latest or latest == "unknown":
+        return None
+    # Development builds are newer than the latest release.
+    return latest if check.get("update_available") else release_of(check.get("current"))
 
 
 def _next_certificate_expiration(

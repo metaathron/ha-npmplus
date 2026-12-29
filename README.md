@@ -95,6 +95,7 @@ One "NPMplus" device with aggregated counters and server info:
 - Certificates: expiring within 14 days, expiring within 7 days, already expired (cumulative - a certificate expiring in 5 days counts towards both the 7-day and 14-day sensor)
 - `sensor.npmplus_next_certificate_expiration` - earliest upcoming certificate expiration across the whole server
 - `sensor.npmplus_server_version` - best-effort NPMplus version, if the backend reports it (may be `unknown` on some setups)
+- `update.npmplus` - whether a new release of NPMplus is available. NPMplus itself compares its version with the latest release on GitHub, the integration asks it once an hour. The update has to be installed in Docker
 
 ---
 

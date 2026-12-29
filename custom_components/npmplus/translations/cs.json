@@ -91,6 +91,9 @@
       "next_certificate_expiration": { "name": "Nejbližší vypršení certifikátu" },
       "server_version": { "name": "Verze serveru" }
     },
+    "update": {
+      "server_update": { "name": "Aktualizace" }
+    },
     "button": {
       "proxy_renew_certificate": { "name": "Obnovit certifikát" },
       "dead_host_renew_certificate": { "name": "{domain} obnovit certifikát" },
